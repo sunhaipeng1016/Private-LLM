@@ -1,0 +1,16 @@
+# 统一入库换行符为 LF，避免不同平台 checkout 后脚本失效
+* text=auto eol=lf
+
+# Shell 脚本必须是 LF，CRLF 会让 bash 执行时报错
+*.sh text eol=lf
+
+# Windows PowerShell 脚本用 CRLF（PS 5.1 下更稳）
+*.ps1 text eol=crlf
+
+# 不参与换行转换的二进制/权重文件
+*.gguf binary
+*.safetensors binary
+*.bin binary
+*.zip binary
+*.png binary
+*.jpg binary
