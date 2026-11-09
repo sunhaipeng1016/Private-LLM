@@ -1,0 +1,5 @@
+# 脚本依赖。llama-server 本身是独立 C++ 二进制，不依赖 Python。
+# 安装：pip install -r requirements.txt
+
+modelscope>=1.18.0
+requests>=2.31.0

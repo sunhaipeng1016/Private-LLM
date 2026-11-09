@@ -1,0 +1,46 @@
+# ---- Python ----
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ---- IDE / 编辑器 ----
+.idea/
+.vscode/
+*.iml
+
+# ---- 本地配置（可能含 API_KEY，禁止入库）----
+config.env
+.env
+*.local
+
+# ---- 第三方二进制：由 scripts/setup_llama_cpp.py 下载/构建 ----
+third_party/
+
+# ---- 模型权重、量化产物、LoRA：体积大，一律不入库 ----
+models/
+adapters/
+checkpoints/
+outputs/
+*.gguf
+*.safetensors
+*.bin
+*.pt
+*.pth
+
+# ---- 评测与训练产物 ----
+eval/reports/
+eval/results/
+train/data/
+wandb/
+runs/
+
+# ---- 日志与系统垃圾 ----
+*.log
+tmp/
+.DS_Store
+Thumbs.db
