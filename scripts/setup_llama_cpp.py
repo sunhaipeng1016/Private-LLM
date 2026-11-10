@@ -16,6 +16,7 @@ import io
 import platform
 import shutil
 import sys
+import tarfile
 import zipfile
 from pathlib import Path
 
@@ -48,6 +49,12 @@ ARCH_HINTS = {
     "arm64": "arm64",
     "aarch64": "arm64",
 }
+# Windows 发 .zip，macOS / Linux 发 .tar.gz
+PACKAGE_SUFFIXES = (".zip", ".tar.gz")
+
+
+def is_package(name: str) -> bool:
+    return name.endswith(PACKAGE_SUFFIXES) and "bin-" in name
 
 
 def detect_platform() -> str:
@@ -69,20 +76,20 @@ def fetch_assets() -> list[dict]:
     resp.raise_for_status()
     for rel in resp.json():
         assets = rel.get("assets", [])
-        if any(a["name"].endswith(".zip") and "bin-" in a["name"] for a in assets):
+        if any(is_package(a["name"]) for a in assets):
             return assets
     return []
 
 
 def pick(assets: list[dict], target: str, backend: str, explicit: str | None) -> dict | None:
-    zips = [a for a in assets if a["name"].endswith(".zip") and "bin-" in a["name"]]
+    packages = [a for a in assets if is_package(a["name"])]
     if explicit:
-        for a in zips:
+        for a in packages:
             if a["name"] == explicit:
                 return a
         return None
     hints = PLATFORM_HINTS[target]
-    candidates = [a for a in zips if any(h in a["name"].lower() for h in hints)]
+    candidates = [a for a in packages if any(h in a["name"].lower() for h in hints)]
     backend_hint = BACKEND_HINTS[backend]
     preferred = [a for a in candidates if any(h in a["name"].lower() for h in backend_hint)]
     # 没有对应后端的资产时退回同平台的任意一个（例如 macOS 通常只有 metal 版）
@@ -103,9 +110,23 @@ def download(url: str) -> bytes:
     return resp.content
 
 
-def extract_flat(data: bytes, out_dir: Path) -> None:
-    """把 zip 内所有文件平铺到 out_dir，保证 exe 与 dll 同目录（Windows 必需）。"""
+def extract_flat(data: bytes, out_dir: Path, asset_name: str) -> None:
+    """把压缩包内所有文件平铺到 out_dir，保证可执行文件与动态库同目录。
+
+    Windows 用 .zip，macOS / Linux 用 .tar.gz；两者都需要平铺，
+    否则动态库（dll / dylib）与可执行文件不在同一目录会导致启动失败。
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
+    if asset_name.endswith(".tar.gz"):
+        with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tf:
+            for member in tf.getmembers():
+                if not member.isfile():
+                    continue
+                name = Path(member.name).name
+                source = tf.extractfile(member)
+                if name and source:
+                    (out_dir / name).write_bytes(source.read())
+        return
     with zipfile.ZipFile(io.BytesIO(data)) as zf:
         for member in zf.infolist():
             if member.is_dir():
@@ -152,14 +173,14 @@ def main() -> int:
         print(f"无法访问 GitHub API：{exc}")
         print("国内网络常见。请手动下载后放到 third_party/llama.cpp/：")
         print(f"  1) 打开 {RELEASE_PAGE}")
-        print("  2) 下载对应平台的 bin-*.zip，解压到 third_party/llama.cpp/bin/")
+        print("  2) 下载对应平台的 bin-* 包（Windows .zip / macOS、Linux .tar.gz），解压到 third_party/llama.cpp/bin/")
         print("  3) 需要 GGUF 转换时，再下载源码 zip 解压到 third_party/llama.cpp/src/")
         print("  也可使用可访问的 GitHub 镜像站点加速下载。")
         return 1
 
-    zips = [a["name"] for a in assets if a["name"].endswith(".zip") and "bin-" in a["name"]]
-    print(f"\n最新可用构建共 {len(zips)} 个 bin 资产：")
-    for name in zips[:30]:
+    packages = [a["name"] for a in assets if is_package(a["name"])]
+    print(f"\n最新可用构建共 {len(packages)} 个 bin 资产：")
+    for name in packages[:30]:
         print(f"  {name}")
     if args.list_only:
         return 0
@@ -172,7 +193,7 @@ def main() -> int:
 
     out_dir = Path(args.out)
     try:
-        extract_flat(download(chosen["browser_download_url"]), out_dir / "bin")
+        extract_flat(download(chosen["browser_download_url"]), out_dir / "bin", chosen["name"])
         print(f"[OK] 二进制目录 {out_dir / 'bin'}")
     except Exception as exc:  # noqa: BLE001
         print(f"下载/解压失败：{exc}")
@@ -196,7 +217,7 @@ def main() -> int:
     print("\n请在 config.env 中确认：")
     print(f"  LLAMA_SERVER=./third_party/llama.cpp/bin/llama-server")
     print(f"  LLAMA_CPP_DIR=./third_party/llama.cpp/src   # 仅转换/微调需要")
-    print("Windows 下实际文件名带 .exe，启动脚本会自动补齐。")
+    print("Windows 下实际文件名带 .exe，start.ps1 会自动补齐；macOS/Linux 用 start.sh。")
     return 0
 
 
