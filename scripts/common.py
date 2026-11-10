@@ -46,7 +46,7 @@ def base_url(cfg: dict[str, str]) -> str:
 
 
 def build_response_format(contract: dict[str, Any], style: str = "llamacpp") -> dict[str, Any]:
-    """不同引擎对 response_format 的字段名不一致，见 contract/README.md。"""
+    """不同引擎对 response_format 的字段名不一致，见 docs/guide.md。"""
     spec = contract["response_format"]["json_schema"]
     schema = spec["schema"]
     name = spec.get("name", "intent_decision")
@@ -104,7 +104,7 @@ def chat_completion(
 
 
 def parse_decision(raw: str | None) -> dict[str, bool] | None:
-    """与业务侧 IntentGuardService.parse 同口径：取第一个 { 到最后一个 } 之间的内容。"""
+    """容错解析：取第一个 { 到最后一个 } 之间的内容。"""
     if not raw:
         return None
     start, end = raw.find("{"), raw.rfind("}")

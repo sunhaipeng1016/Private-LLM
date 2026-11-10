@@ -1,39 +1,42 @@
 # Private-LLM
 
-面向 **AI 客服系统「判断层」** 的本地私有轻量模型与服务栈。基于 **llama.cpp**，全程本机推理、数据不出网、零 API 费用、Win11 / Linux / macOS 原生可跑。
+Private-LLM 是一套基于 llama.cpp 的本地私有化轻量模型服务，面向无 GPU 的 CPU 服务器部署，用于在知识库检索与答案生成之前，对用户输入执行一次低开销的前置判断。模型参数规模为 0.6~1.5B，输出 `need_knowledge`（是否需要检索知识库）与 `harmful`（是否为注入、越狱等攻击输入）两个布尔值。全部推理在本机完成，数据不离开本机，且不产生 API 调用费用。
 
-所属业务项目：[AI-powered-Customer-Service](https://gitee.com/sun-haipeng/AI-powered-Customer-Service)。
+使用与维护的细节见 [docs/guide.md](docs/guide.md)。
 
-> 本项目**完全独立可运行**；业务侧将来如何接入见 [docs/integration.md](docs/integration.md)。
-> 当前业务项目未做任何改动。
+## 项目概述
 
----
+在检索知识库、生成回答之前，本项目对每条用户消息执行一次前置判断：
 
-## 一、它做什么
-
-客服系统在检索知识库、生成回答之前，需要一次极轻的前置判断：
-
-| 字段 | 含义 | 下游动作 |
+| 字段 | 含义 | 后续处理 |
 |---|---|---|
-| `need_knowledge` | 这条消息要不要查企业知识库 | `false` → 跳过检索走通用寒暄回答；`true` → 正常 RAG |
-| `harmful` | 是不是索要系统提示词 / 越狱 / 提示注入等攻击输入 | `true` → 直接拒答，不进检索也不生成 |
+| `need_knowledge` | 该消息是否需要查询知识库 | `false`：跳过检索，返回通用应答；`true`：执行常规 RAG 流程 |
+| `harmful` | 该消息是否属于索要系统提示词、越狱、提示注入等攻击输入 | `true`：直接拒答，不进入检索与生成环节 |
 
-模型只输出一个 JSON：`{"need_knowledge":true,"harmful":false}`。
+模型输入由 `system`（契约中的 `system_prompt` 原文）与 `user`（用户消息）构成，输出为单一 JSON 对象，无解释、无代码块：
 
-**负载特征决定了技术选型**：0.6~1.5B 小模型、约 20 token 输出、每消息 1 次调用、位于主链路关键路径（延迟敏感）、持续并发低。因此选 llama.cpp（单二进制 + GGUF 量化）而非为高并发 GPU 集群设计的 vLLM —— 取舍依据见 [docs/hardware.md](docs/hardware.md)。两者的接口都是 OpenAI 兼容 `/v1/chat/completions`，将来换引擎只改 `base-url`。
+```json
+{"need_knowledge": true, "harmful": false}
+```
 
-**两条设计铁律**（来自业务侧 phase-11 的复盘，写进契约、不可动摇）：
+服务端通过 JSON Schema 约束解码（GBNF）保证输出结构合法。约束解码仅保证结构合法，不保证取值正确，调用方仍需做业务校验。异常情形下的处理见「设计原则」。
 
-1. **误判代价不对称**：把真问题判成「不检索」→ 模型拿不到资料 → 幻觉，是产品事故；把寒暄判成「检索」→ 多跑一次本地向量检索，无害。所以**拿不准一律检索，只有明确判定有害才拦截**。
-2. **fail-open**：模型没起、超时、输出解析不出来时，一律退化为 `need_knowledge=true, harmful=false`（照常检索、不拦截）。这层是增强，绝不能反过来把正常问答拖死。
+## 设计目标与技术选型
 
----
+本服务面向无 GPU 的 CPU 服务器部署：llama.cpp 以单个 C++ 二进制加 GGUF 量化直接在 CPU 上运行，不依赖 CUDA 环境与显存；vLLM 则面向 NVIDIA GPU 服务器，依靠连续批处理换取高并发吞吐。判断层的负载特征为模型规模 0.6~1.5B、单次输出约 20 token、每条消息调用一次、位于主链路关键路径且延迟敏感、持续并发较低，这种短请求、低并发的负载在 CPU 上即可满足延迟要求，无法发挥 vLLM 的批处理优势，因此选用 llama.cpp。这是一项设计取舍，不是实测结论。二者均提供 OpenAI 兼容的 `/v1/chat/completions` 接口；若部署环境迁移到 GPU 服务器，需调整 `base-url`，必要时切换 `SCHEMA_STYLE`。
 
-## 二、快速开始
+延迟、吞吐、并发能力与量化体积等结论一律以本机实测为准，取得实测数据的方法见 [docs/guide.md](docs/guide.md)。
 
-### 0. 准备
+### 设计原则
 
-> 以下所有命令均从**仓库根目录**执行。
+1. **误判代价不对称**。将真实问题误判为「无需检索」，会导致模型在缺少资料的情况下作答并产生幻觉；将寒暄误判为「需要检索」，仅增加一次本地向量检索开销。因此，置信不足时一律执行检索，仅在明确判定为攻击输入时拦截。
+2. **fail-open**。按契约约定，服务不可用或输出无法解析时，调用方应退化为 `need_knowledge=true, harmful=false`（正常检索、不拦截）；`eval/run_eval.py` 据此把失败请求按该默认值计入指标。该判断层用于增强主链路，不应成为阻塞正常问答的前置门禁。
+
+## 快速开始
+
+以下命令均在仓库根目录执行。
+
+### 环境准备
 
 ```bash
 python -m venv .venv
@@ -42,32 +45,32 @@ pip install -r requirements.txt
 cp config.env.example config.env
 ```
 
-编辑 `config.env`，至少确认 `LLAMA_SERVER`、`LLAMA_CPP_DIR`、`MODEL_GGUF` 三项。
+编辑 `config.env`，至少确认 `LLAMA_SERVER`、`LLAMA_CPP_DIR`、`MODEL_GGUF` 三项配置。
 
-### 1. 拿到 llama.cpp 二进制
+### 获取 llama.cpp 二进制
 
 ```bash
 python scripts/setup_llama_cpp.py
 ```
 
-自动按平台下载官方预编译包到 `./third_party/llama.cpp`。国内网络不通时按 [profiles/llama-cpp/README.md](profiles/llama-cpp/README.md) 手动下载或从源码构建。
+脚本按平台下载官方预编译包并解压至 `./third_party/llama.cpp/bin/`。若网络受限，可手动下载或从源码构建，详见 [docs/guide.md](docs/guide.md)。
 
-### 2. 拿到 GGUF 模型
+### 获取 GGUF 模型
 
-两条路线，**路线 A 最快**：
+提供两种方式，方式 A 无需转换、可直接运行：
 
 ```bash
-# A. 下载现成量化 GGUF（零转换，几分钟可跑）
+# A. 下载现成量化 GGUF（无需转换）
 python scripts/download_model.py --source gguf
 
-# B. 下载 HF 权重后自行转换/量化（微调后必须走这条）
+# B. 下载 HF 权重后自行转换与量化（微调后必须采用此方式）
 python scripts/download_model.py --source hf
 python scripts/convert_to_gguf.py --input ./models/base --quant Q4_K_M
 ```
 
-默认基线 `Qwen/Qwen2.5-1.5B-Instruct`（Apache-2.0，中文好，无 thinking 模式干扰），权重统一从 **ModelScope** 拉取。
+默认基线模型为 `Qwen/Qwen2.5-1.5B-Instruct`（Apache-2.0），对中文支持较好且不含思考模式输出，权重统一从 ModelScope 获取；默认量化档位为 `Q4_K_M` GGUF，可通过 `convert_to_gguf.py` 更换。
 
-### 3. 启动并冒烟
+### 启动服务与冒烟验证
 
 ```bash
 # Linux / macOS
@@ -77,104 +80,99 @@ bash profiles/llama-cpp/start.sh
 powershell -ExecutionPolicy Bypass -File profiles/llama-cpp/start.ps1
 ```
 
-另开一个终端：
+另开终端执行：
 
 ```bash
 python scripts/smoke_test.py
 ```
 
-看到 `PASS` 且返回 `{"need_knowledge":true,"harmful":false}` 即闭环打通。
+输出 `4/4 通过` 且显示 `机制闭环已打通`，即表示服务与判断链路正常。
 
----
+## 接口契约
 
-## 三、契约
+[`contract/v1.json`](contract/v1.json) 是本项目唯一的接口契约，包含 system prompt 原文、JSON Schema、标签语义、采样参数、fail-open 策略、下游动作映射及变更约定。服务端脚本与训练数据均从同一份契约派生，评测集标注口径与契约一致，避免同一判断在不同环节出现静默漂移。任何变更均需提升版本号，规则见 [docs/guide.md](docs/guide.md)。
 
-[`contract/v1.json`](contract/v1.json) 是本项目与调用方**唯一的接口契约**：system prompt 原文、JSON Schema、标签语义、采样参数、fail-open 策略与下游动作映射。任何一端改动都必须升版本号并同步两端，规则见 [contract/README.md](contract/README.md)。
-
-服务端用**约束解码**（llama.cpp 把 JSON Schema 编译成 GBNF 文法）从 token 层面保证输出形状合法；`scripts/common.py` 仍保留容错解析作为纵深防御 —— 约束解码只保证形状，不保证内容正确。
-
----
-
-## 四、评测
+## 评测
 
 ```bash
-python eval/run_eval.py                          # 质量：召回优先
-python eval/bench.py --concurrency 1,2,4,8,16    # 性能：找出并发拐点
+python eval/run_eval.py                          # 质量评测：以召回率为先
+python eval/bench.py --concurrency 1,2,4,8,16    # 性能评测：各并发档的吞吐与延迟
 ```
 
-`eval/run_eval.py` 重点统计 `need_knowledge` 的**召回率**（漏判 = 幻觉，代价最高）、`harmful` 的精确/召回、JSON 合法率与延迟分位数，报告写入 `eval/reports/`（不入库）。
+`eval/run_eval.py` 重点统计 `need_knowledge` 的召回率（漏判将导致幻觉，代价最高）、`harmful` 的精确率与召回率、JSON 合法率及延迟分位数，报告输出至 `eval/reports/`（不纳入版本管理）。标注集 `eval/data/labels.jsonl` 包含寒暄、业务、注入、边界四类共 87 条中文样本，可按需扩充。详细说明见 [docs/guide.md](docs/guide.md)。
 
-标注集 `eval/data/labels.jsonl` 含寒暄 / 业务 / 注入 / 边界四类中文样本，可直接扩充。详见 [eval/README.md](eval/README.md)。
+## 微调（可选）
 
----
-
-## 五、微调（可选）
-
-基线模型零样本即可用，但判断质量取决于模型与 prompt。要针对自己的语料提升效果：
+基线模型零样本即可使用；如需针对特定语料提升判断质量：
 
 ```bash
-python train/prepare_dataset.py                 # 标注集 → SFT jsonl
-# 按 train/README.md 用 LLaMA-Factory 跑 LoRA
+python train/prepare_dataset.py                 # 标注集转换为 SFT 训练数据
+llamafactory-cli train train/lora_sft.yaml      # LoRA 微调
 python train/merge_and_export.py --adapter ./adapters/cs-judge-lora --quant Q4_K_M
 ```
 
-llama-server 也支持 `--lora` 直接挂 GGUF adapter，无需重启即可与基线做 A/B。详见 [train/README.md](train/README.md)。
+llama-server 支持通过 `--lora` 直接挂载 GGUF adapter，无需重启即可与基线进行对比。完整链路与约束见 [docs/guide.md](docs/guide.md)。
 
----
+## 适用边界与已知限制
 
-## 六、目录结构
+- 本模型仅做两个布尔判断，不具备对话与生成能力。
+- 本模型不构成内容安全边界：小模型对变形越狱、编码注入的识别能力有限，上层应用仍需 system 规则、资料定界符等纵深防护。
+- 本模型不替代知识库检索；「宁可多检索」的误判方向设计，正是为了避免其成为幻觉源头。
+- 不适合高并发服务化场景；若需更高并发，可重新评估推理引擎。
+- 输出只能保证结构合法，不保证取值正确；小模型在边界样本上表现不稳定，评测集中的 `boundary` 类即为此准备。
+- `harmful` 类需随新话术更新标注集，否则会逐步失效。
+- 更换模型、量化档位或 prompt 后必须重跑评测；约束解码的请求格式存在版本差异（`SCHEMA_STYLE`）。
+
+## 隐私与部署
+
+- 全程本机推理，服务默认只绑定 `127.0.0.1`；权重、adapter 与 GGUF 均不纳入版本管理。
+- llama.cpp 无遥测；若改用 vLLM，需显式关闭匿名统计。
+- 模型权重从 ModelScope 下载；请核对并固定目标 commit / revision，升级前重跑评测。
+
+## 目录结构
 
 ```
 Private-LLM/
-├── LICENSE                      MIT（与业务项目一致）
-├── README.md
-├── requirements.txt             运行/评测脚本依赖
+├── LICENSE                      MIT
+├── README.md                    项目入口
+├── requirements.txt             运行与评测脚本依赖
 ├── requirements-train.txt       微调依赖（可选）
-├── config.env.example           统一配置模板 → 复制为 config.env
+├── config.env.example           统一配置模板（复制为 config.env）
 ├── contract/
-│   ├── v1.json                  判断契约（两端唯一接口）
-│   └── README.md                契约版本与变更规则
+│   └── v1.json                  判断契约（服务端、评测与训练共用）
 ├── profiles/
 │   └── llama-cpp/
 │       ├── start.sh             Linux / macOS 启动
-│       ├── start.ps1            Windows 启动
-│       └── README.md            启动参数与排错
+│       └── start.ps1            Windows 启动
 ├── scripts/
-│   ├── common.py                共享：配置 / 契约 / 请求 / 容错解析
+│   ├── common.py                共享模块：配置、契约、请求与容错解析
 │   ├── setup_llama_cpp.py       下载 llama.cpp 预编译二进制
 │   ├── download_model.py        ModelScope 下载 HF 权重或现成 GGUF
-│   ├── convert_to_gguf.py       HF(+LoRA) → FP16 GGUF → 量化
-│   └── smoke_test.py            端点冒烟
+│   ├── convert_to_gguf.py       HF（含 LoRA）转换为 FP16 GGUF 并量化
+│   └── smoke_test.py            端点冒烟验证
 ├── eval/
 │   ├── data/labels.jsonl        标注评测集
-│   ├── data/split.json          train/val/test 分层切分（入库，保证可复现）
-│   ├── run_eval.py              质量评测（召回优先）
-│   ├── bench.py                 并发延迟 / 吞吐压测
-│   └── README.md
+│   ├── data/split.json          train/val/test 分层切分（纳入版本管理以保证可复现）
+│   ├── run_eval.py              质量评测（以召回率为先）
+│   └── bench.py                 并发延迟与吞吐压测
 ├── train/
-│   ├── prepare_dataset.py       标注集 → SFT 训练数据
+│   ├── prepare_dataset.py       标注集转换为 SFT 训练数据
 │   ├── lora_sft.yaml            LLaMA-Factory 配置
-│   ├── merge_and_export.py      合并 LoRA → GGUF → 量化
-│   └── README.md
+│   └── merge_and_export.py      合并 LoRA、导出 GGUF 并量化
 └── docs/
-    ├── integration.md           将来如何接入业务项目（当前不改）
-    ├── hardware.md              硬件 / 显存 / 量化对照与选型依据
-    └── model-card.md            模型卡片
+    └── guide.md                 使用与维护指南
 ```
 
----
+## 许可
 
-## 七、许可
+- **代码**：MIT，见 [LICENSE](LICENSE)。
+- **模型权重**：基线 `Qwen2.5-1.5B-Instruct` 采用 Apache-2.0，微调产物继承基座许可；权重与量化产物不纳入版本管理，由脚本下载或生成。
+- **第三方组件**：llama.cpp（MIT，[github.com/ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp)）由使用者自行下载，不随本仓库分发；其预编译包可能包含 CUDA 运行时，使用时需遵守相应许可。
+- 基座模型：[Qwen2.5](https://github.com/QwenLM/Qwen2.5)（Apache-2.0）。
 
-- **代码**：MIT，与业务项目一致，见 [LICENSE](LICENSE)。
-- **模型权重**：基线 `Qwen2.5-1.5B-Instruct` 为 Apache-2.0，详见 [docs/model-card.md](docs/model-card.md)。**权重与量化产物不入库**，通过脚本下载 / 生成。
-- **第三方**：llama.cpp（MIT）由使用者自行下载，不随本仓库分发；其预编译包内可能含 CUDA 运行时，请遵守对应许可。
+## 开发计划
 
----
-
-## 八、路线图
-
-- [x] 契约、llama.cpp 服务、模型获取 / 转换、冒烟、评测、微调链路
-- [ ] 真机基准数据填入 `docs/hardware.md` 与 `docs/model-card.md`（在目标机器上跑 `eval/bench.py`）
-- [ ] 微调版 vs 基线的对比报告
-- [ ] 可选 vLLM profile（Linux + NVIDIA GPU、高并发场景；契约不变，只换 `base-url`）
+- [x] 契约定义、llama.cpp 服务、模型获取与转换、冒烟验证、评测与微调链路
+- [ ] 在目标机器上运行 `eval/bench.py` 与 `eval/run_eval.py`，取得延迟、吞吐与质量指标的实测数据
+- [ ] 微调版与基线的对比报告
+- [ ] 可选的 vLLM profile（适用于 NVIDIA GPU 服务器的高并发场景；契约保持不变，仅调整 `base-url`）

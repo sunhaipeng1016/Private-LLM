@@ -5,8 +5,9 @@
   python scripts/setup_llama_cpp.py --with-source   # 需要 convert_hf_to_gguf.py
   python scripts/download_model.py --source hf     # ./models/base
 
-产出默认写到 ./models/cs-judge-finetuned-q4_k_m.gguf（不覆盖基线），
-改 config.env 的 MODEL_GGUF 即可与基线做 A/B。
+产出默认由 config.env 的 MODEL_GGUF 派生（把 .gguf 替换为 -finetuned.gguf，
+例如 ./models/cs-judge-q4_k_m-finetuned.gguf），不覆盖基线；也可用 --out 指定。
+改 config.env 的 MODEL_GGUF 指向该文件即可与基线做 A/B。
 """
 from __future__ import annotations
 
