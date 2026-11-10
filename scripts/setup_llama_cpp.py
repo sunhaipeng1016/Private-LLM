@@ -23,7 +23,9 @@ import requests
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OUT = ROOT / "third_party" / "llama.cpp"
-RELEASE_API = "https://api.github.com/repos/ggml-org/llama.cpp/releases/latest"
+# releases/latest 目前指向仅含标记文件的版本，预编译包挂在 nightly release 上，
+# 因此从 release 列表里取最新一个带二进制资产的构建。
+RELEASES_API = "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=30"
 SOURCE_ZIP = "https://github.com/ggml-org/llama.cpp/archive/refs/heads/master.zip"
 RELEASE_PAGE = "https://github.com/ggml-org/llama.cpp/releases/latest"
 
@@ -39,6 +41,13 @@ BACKEND_HINTS = {
     "metal": ("metal",),
     "rocm": ("rocm",),
 }
+# 预编译包按 CPU 架构分发行，需优先选择与本机一致的架构
+ARCH_HINTS = {
+    "amd64": "x64",
+    "x86_64": "x64",
+    "arm64": "arm64",
+    "aarch64": "arm64",
+}
 
 
 def detect_platform() -> str:
@@ -51,13 +60,18 @@ def detect_platform() -> str:
 
 
 def fetch_assets() -> list[dict]:
+    """返回最新一个含预编译二进制的 release 的资产列表。"""
     resp = requests.get(
-        RELEASE_API,
+        RELEASES_API,
         timeout=20,
         headers={"Accept": "application/vnd.github+json"},
     )
     resp.raise_for_status()
-    return resp.json().get("assets", [])
+    for rel in resp.json():
+        assets = rel.get("assets", [])
+        if any(a["name"].endswith(".zip") and "bin-" in a["name"] for a in assets):
+            return assets
+    return []
 
 
 def pick(assets: list[dict], target: str, backend: str, explicit: str | None) -> dict | None:
@@ -72,7 +86,14 @@ def pick(assets: list[dict], target: str, backend: str, explicit: str | None) ->
     backend_hint = BACKEND_HINTS[backend]
     preferred = [a for a in candidates if any(h in a["name"].lower() for h in backend_hint)]
     # 没有对应后端的资产时退回同平台的任意一个（例如 macOS 通常只有 metal 版）
-    return (preferred or candidates or [None])[0]
+    pool = preferred or candidates
+    # Windows 同时提供 arm64 与 x64 包，需按本机架构筛选，否则会下到不能运行的版本
+    arch = ARCH_HINTS.get(platform.machine().lower(), "")
+    if arch:
+        same_arch = [a for a in pool if arch in a["name"].lower()]
+        if same_arch:
+            pool = same_arch
+    return (pool or [None])[0]
 
 
 def download(url: str) -> bytes:
@@ -137,7 +158,7 @@ def main() -> int:
         return 1
 
     zips = [a["name"] for a in assets if a["name"].endswith(".zip") and "bin-" in a["name"]]
-    print(f"\n最新 release 共 {len(zips)} 个 bin 资产：")
+    print(f"\n最新可用构建共 {len(zips)} 个 bin 资产：")
     for name in zips[:30]:
         print(f"  {name}")
     if args.list_only:
@@ -163,7 +184,11 @@ def main() -> int:
         except Exception as exc:  # noqa: BLE001
             print(f"源码下载失败（不影响服务启动）：{exc}")
 
-    server = next((p for p in (out_dir / "bin").rglob("llama-server*") if p.is_file()), None)
+    server = next(
+        (p for p in (out_dir / "bin").rglob("llama-server*")
+         if p.is_file() and p.suffix.lower() in (".exe", "")),
+        None,
+    )
     if server:
         print(f"[OK] llama-server {server}")
     else:
