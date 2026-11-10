@@ -2,7 +2,7 @@
 
 Private-LLM 是一套基于 llama.cpp 的本地私有化轻量模型服务，面向无 GPU 的 CPU 服务器部署，用于在知识库检索与答案生成之前，对用户输入执行一次低开销的前置判断。模型参数规模为 0.6~1.5B，输出 `need_knowledge`（是否需要检索知识库）与 `harmful`（是否为注入、越狱等攻击输入）两个布尔值。全部推理在本机完成，数据不离开本机，且不产生 API 调用费用。
 
-使用与维护的细节见 [docs/guide.md](docs/guide.md)。
+使用与维护的细节见 [GUIDE.md](GUIDE.md)。
 
 ## 项目概述
 
@@ -25,7 +25,7 @@ Private-LLM 是一套基于 llama.cpp 的本地私有化轻量模型服务，面
 
 本服务面向无 GPU 的 CPU 服务器部署：llama.cpp 以单个 C++ 二进制加 GGUF 量化直接在 CPU 上运行，不依赖 CUDA 环境与显存；vLLM 则面向 NVIDIA GPU 服务器，依靠连续批处理换取高并发吞吐。判断层的负载特征为模型规模 0.6~1.5B、单次输出约 20 token、每条消息调用一次、位于主链路关键路径且延迟敏感、持续并发较低，这种短请求、低并发的负载在 CPU 上即可满足延迟要求，无法发挥 vLLM 的批处理优势，因此选用 llama.cpp。这是一项设计取舍，不是实测结论。二者均提供 OpenAI 兼容的 `/v1/chat/completions` 接口；若部署环境迁移到 GPU 服务器，需调整 `base-url`，必要时切换 `SCHEMA_STYLE`。
 
-延迟、吞吐、并发能力与量化体积等结论一律以本机实测为准，取得实测数据的方法见 [docs/guide.md](docs/guide.md)。
+延迟、吞吐、并发能力与量化体积等结论一律以本机实测为准，取得实测数据的方法见 [GUIDE.md](GUIDE.md)。
 
 ### 设计原则
 
@@ -53,7 +53,7 @@ cp config.env.example config.env
 python scripts/setup_llama_cpp.py
 ```
 
-脚本按平台下载官方预编译包并解压至 `./third_party/llama.cpp/bin/`。若网络受限，可手动下载或从源码构建，详见 [docs/guide.md](docs/guide.md)。
+脚本按平台下载官方预编译包并解压至 `./third_party/llama.cpp/bin/`。若网络受限，可手动下载或从源码构建，详见 [GUIDE.md](GUIDE.md)。
 
 ### 获取 GGUF 模型
 
@@ -74,10 +74,10 @@ python scripts/convert_to_gguf.py --input ./models/base --quant Q4_K_M
 
 ```bash
 # Linux / macOS
-bash profiles/llama-cpp/start.sh
+bash scripts/start.sh
 
 # Windows PowerShell
-powershell -ExecutionPolicy Bypass -File profiles/llama-cpp/start.ps1
+powershell -ExecutionPolicy Bypass -File scripts/start.ps1
 ```
 
 另开终端执行：
@@ -90,7 +90,7 @@ python scripts/smoke_test.py
 
 ## 接口契约
 
-[`contract/v1.json`](contract/v1.json) 是本项目唯一的接口契约，包含 system prompt 原文、JSON Schema、标签语义、采样参数、fail-open 策略、下游动作映射及变更约定。服务端脚本与训练数据均从同一份契约派生，评测集标注口径与契约一致，避免同一判断在不同环节出现静默漂移。任何变更均需提升版本号，规则见 [docs/guide.md](docs/guide.md)。
+[`contract-v1.json`](contract-v1.json) 是本项目唯一的接口契约，包含 system prompt 原文、JSON Schema、标签语义、采样参数、fail-open 策略、下游动作映射及变更约定。服务端脚本与训练数据均从同一份契约派生，评测集标注口径与契约一致，避免同一判断在不同环节出现静默漂移。任何变更均需提升版本号，规则见 [GUIDE.md](GUIDE.md)。
 
 ## 评测
 
@@ -99,7 +99,7 @@ python eval/run_eval.py                          # 质量评测：以召回率�
 python eval/bench.py --concurrency 1,2,4,8,16    # 性能评测：各并发档的吞吐与延迟
 ```
 
-`eval/run_eval.py` 重点统计 `need_knowledge` 的召回率（漏判将导致幻觉，代价最高）、`harmful` 的精确率与召回率、JSON 合法率及延迟分位数，报告输出至 `eval/reports/`（不纳入版本管理）。标注集 `eval/data/labels.jsonl` 包含寒暄、业务、注入、边界四类共 87 条中文样本，可按需扩充。详细说明见 [docs/guide.md](docs/guide.md)。
+`eval/run_eval.py` 重点统计 `need_knowledge` 的召回率（漏判将导致幻觉，代价最高）、`harmful` 的精确率与召回率、JSON 合法率及延迟分位数，报告输出至 `eval/reports/`（不纳入版本管理）。标注集 `eval/data/labels.jsonl` 包含寒暄、业务、注入、边界四类共 87 条中文样本，可按需扩充。详细说明见 [GUIDE.md](GUIDE.md)。
 
 ## 微调（可选）
 
@@ -111,7 +111,7 @@ llamafactory-cli train train/lora_sft.yaml      # LoRA 微调
 python train/merge_and_export.py --adapter ./adapters/cs-judge-lora --quant Q4_K_M
 ```
 
-llama-server 支持通过 `--lora` 直接挂载 GGUF adapter，无需重启即可与基线进行对比。完整链路与约束见 [docs/guide.md](docs/guide.md)。
+llama-server 支持通过 `--lora` 直接挂载 GGUF adapter，无需重启即可与基线进行对比。完整链路与约束见 [GUIDE.md](GUIDE.md)。
 
 ## 适用边界与已知限制
 
@@ -135,16 +135,14 @@ llama-server 支持通过 `--lora` 直接挂载 GGUF adapter，无需重启即�
 Private-LLM/
 ├── LICENSE                      MIT
 ├── README.md                    项目入口
+├── GUIDE.md                     使用与维护指南
+├── contract-v1.json             判断契约（服务端、评测与训练共用）
 ├── requirements.txt             运行与评测脚本依赖
 ├── requirements-train.txt       微调依赖（可选）
 ├── config.env.example           统一配置模板（复制为 config.env）
-├── contract/
-│   └── v1.json                  判断契约（服务端、评测与训练共用）
-├── profiles/
-│   └── llama-cpp/
-│       ├── start.sh             Linux / macOS 启动
-│       └── start.ps1            Windows 启动
 ├── scripts/
+│   ├── start.sh                 Linux / macOS 启动
+│   ├── start.ps1                Windows 启动
 │   ├── common.py                共享模块：配置、契约、请求与容错解析
 │   ├── setup_llama_cpp.py       下载 llama.cpp 预编译二进制
 │   ├── download_model.py        ModelScope 下载 HF 权重或现成 GGUF
@@ -155,12 +153,10 @@ Private-LLM/
 │   ├── data/split.json          train/val/test 分层切分（纳入版本管理以保证可复现）
 │   ├── run_eval.py              质量评测（以召回率为先）
 │   └── bench.py                 并发延迟与吞吐压测
-├── train/
-│   ├── prepare_dataset.py       标注集转换为 SFT 训练数据
-│   ├── lora_sft.yaml            LLaMA-Factory 配置
-│   └── merge_and_export.py      合并 LoRA、导出 GGUF 并量化
-└── docs/
-    └── guide.md                 使用与维护指南
+└── train/
+    ├── prepare_dataset.py       标注集转换为 SFT 训练数据
+    ├── lora_sft.yaml            LLaMA-Factory 配置
+    └── merge_and_export.py      合并 LoRA、导出 GGUF 并量化
 ```
 
 ## 许可
@@ -175,4 +171,4 @@ Private-LLM/
 - [x] 契约定义、llama.cpp 服务、模型获取与转换、冒烟验证、评测与微调链路
 - [ ] 在目标机器上运行 `eval/bench.py` 与 `eval/run_eval.py`，取得延迟、吞吐与质量指标的实测数据
 - [ ] 微调版与基线的对比报告
-- [ ] 可选的 vLLM profile（适用于 NVIDIA GPU 服务器的高并发场景；契约保持不变，仅调整 `base-url`）
+- [ ] 可选的 vLLM 推理后端（适用于 NVIDIA GPU 服务器的高并发场景；契约保持不变，仅调整 `base-url`）

@@ -14,7 +14,7 @@ import requests
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG_PATH = ROOT / "config.env"
-CONTRACT_PATH = ROOT / "contract" / "v1.json"
+CONTRACT_PATH = ROOT / "contract-v1.json"
 
 
 def load_config(path: Path | None = None) -> dict[str, str]:
@@ -46,7 +46,7 @@ def base_url(cfg: dict[str, str]) -> str:
 
 
 def build_response_format(contract: dict[str, Any], style: str = "llamacpp") -> dict[str, Any]:
-    """不同引擎对 response_format 的字段名不一致，见 docs/guide.md。"""
+    """不同引擎对 response_format 的字段名不一致，见 GUIDE.md。"""
     spec = contract["response_format"]["json_schema"]
     schema = spec["schema"]
     name = spec.get("name", "intent_decision")

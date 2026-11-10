@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # 启动 llama-server，暴露 OpenAI 兼容 /v1/chat/completions 供判断层调用。
-# 从仓库根目录运行：bash profiles/llama-cpp/start.sh
+# 从仓库根目录运行：bash scripts/start.sh
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CONFIG="$ROOT/config.env"
 if [[ ! -f "$CONFIG" ]]; then
   echo "缺少 config.env：cp config.env.example config.env" >&2

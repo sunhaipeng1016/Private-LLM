@@ -1,8 +1,8 @@
 ﻿# 启动 llama-server（Windows PowerShell）。
-# 从仓库根目录运行：powershell -ExecutionPolicy Bypass -File profiles/llama-cpp/start.ps1
+# 从仓库根目录运行：powershell -ExecutionPolicy Bypass -File scripts/start.ps1
 $ErrorActionPreference = 'Stop'
 
-$Root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$Root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $Config = Join-Path $Root 'config.env'
 if (-not (Test-Path $Config)) {
     throw "缺少 config.env，请复制 config.env.example 为 config.env 并填写"

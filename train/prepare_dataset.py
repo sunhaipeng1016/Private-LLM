@@ -19,7 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 LABELS = ROOT / "eval" / "data" / "labels.jsonl"
-CONTRACT = ROOT / "contract" / "v1.json"
+CONTRACT = ROOT / "contract-v1.json"
 TRAIN_DATA = ROOT / "train" / "data"
 SPLIT_FILE = ROOT / "eval" / "data" / "split.json"
 

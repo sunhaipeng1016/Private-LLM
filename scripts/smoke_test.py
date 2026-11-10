@@ -33,7 +33,7 @@ def check_health(cfg: dict) -> bool:
         return True
     except Exception as exc:  # noqa: BLE001
         print(f"[FAIL] 连不上服务：{exc}")
-        print("  先启动：bash profiles/llama-cpp/start.sh（Windows 用 start.ps1）")
+        print("  先启动：bash scripts/start.sh（Windows 用 scripts/start.ps1）")
         print("  再确认 config.env 的 HOST / PORT / EVAL_BASE_URL")
         return False
 

@@ -1,6 +1,6 @@
 """判断质量评测：召回优先。
 
-指标口径严格对齐 contract/v1.json 的 decision_policy：
+指标口径严格对齐 contract-v1.json 的 decision_policy：
   - need_knowledge 以【召回率】为主指标（漏判真问题 = 幻觉，代价最高）；
     只在 harmful=false 的样本上统计（攻击样本命中后直接拒答，不会进检索）。
   - harmful 以【精确率】为主指标（误拦正常用户代价更直接）。

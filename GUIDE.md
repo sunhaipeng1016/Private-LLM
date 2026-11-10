@@ -1,10 +1,10 @@
 # 使用与维护指南
 
-本文是 [README.md](../README.md) 的补充，汇总契约规则、服务配置、评测、微调与排错的操作细节。文中只记录可由本仓库配置与脚本直接核对的内容；延迟、吞吐、并发能力与量化体积等结论一律以本机实测为准。
+本文是 [README.md](README.md) 的补充，汇总契约规则、服务配置、评测、微调与排错的操作细节。文中只记录可由本仓库配置与脚本直接核对的内容；延迟、吞吐、并发能力与量化体积等结论一律以本机实测为准。
 
 ## 1. 接口契约
 
-`contract/v1.json` 是本项目的唯一接口定义。服务端脚本与训练数据从中派生，评测集标注口径与其保持一致，避免出现「评测用的 prompt 和服务端不一样」这类静默漂移。
+`contract-v1.json` 是本项目的唯一接口定义。服务端脚本与训练数据从中派生，评测集标注口径与其保持一致，避免出现「评测用的 prompt 和服务端不一样」这类静默漂移。
 
 ### 1.1 契约包含什么
 
@@ -38,7 +38,7 @@
 
 仅修改文档说明、新增评测样本、更换后端引擎或量化档位，不升版本。
 
-升级流程：更新 `contract/v1.json` 并提升 `contract_version`，同步服务端脚本与评测集标注口径，运行 `eval/run_eval.py` 对比新旧指标。所有脚本固定读取 `contract/v1.json`（路径由 `scripts/common.py` 的 `CONTRACT_PATH` 指定）；旧版如需留档可另存副本，`config.env` 不提供契约路径切换。
+升级流程：更新 `contract-v1.json` 并提升 `contract_version`，同步服务端脚本与评测集标注口径，运行 `eval/run_eval.py` 对比新旧指标。所有脚本固定读取 `contract-v1.json`（分别由 `scripts/common.py` 的 `CONTRACT_PATH` 与 `train/prepare_dataset.py` 的 `CONTRACT` 指定）；旧版如需留档可另存副本，`config.env` 不提供契约路径切换。
 
 ### 1.3 约束解码的两种请求格式
 
@@ -68,15 +68,15 @@
 
 ```bash
 # Linux / macOS
-bash profiles/llama-cpp/start.sh
+bash scripts/start.sh
 
 # Windows PowerShell
-powershell -ExecutionPolicy Bypass -File profiles/llama-cpp/start.ps1
+powershell -ExecutionPolicy Bypass -File scripts/start.ps1
 ```
 
 ### 2.1 默认配置
 
-来自 `config.env.example`，由 `profiles/llama-cpp/start.sh` / `start.ps1` 读取：
+来自 `config.env.example`，由 `scripts/start.sh` / `scripts/start.ps1` 读取：
 
 | 配置项 | 默认值 | 对应启动参数 | 说明 |
 |---|---|---|---|
@@ -115,7 +115,7 @@ powershell -ExecutionPolicy Bypass -File profiles/llama-cpp/start.ps1
 2. 必要时把 `SCHEMA_STYLE` 切到 `openai`（vLLM 使用嵌套 `json_schema.schema`）；
 3. 重跑 `scripts/smoke_test.py` 与 `eval/run_eval.py` 对比效果。
 
-契约 `contract/v1.json` 无需修改。
+契约 `contract-v1.json` 无需修改。
 
 ### 2.4 手工验证
 
@@ -182,7 +182,7 @@ python eval/run_eval.py --split test                   # 微调后只评留出�
 python eval/run_eval.py --min-recall 0.95              # CI 门禁，不达标返回非 0
 ```
 
-输出 `eval/reports/report.md`（供阅读）与 `report.json`（供程序读取）。指标口径对应 `contract/v1.json` 的 `decision_policy`：
+输出 `eval/reports/report.md`（供阅读）与 `report.json`（供程序读取）。指标口径对应 `contract-v1.json` 的 `decision_policy`：
 
 | 字段 | 主指标 | 原因 |
 |---|---|---|
@@ -256,7 +256,7 @@ python eval/run_eval.py --split test
 ### 4.2 约束
 
 1. **评测只用留出集**。微调后必须使用 `--split test`，否则是用训练数据自评。`eval/data/split.json` 由 `prepare_dataset.py` 按类别分层生成（默认 seed 42，train/val/test 约 70/15/15）并纳入版本管理，保证每次切分一致；训练数据仅取 train split。
-2. **system prompt 不可修改**。`prepare_dataset.py` 直接从 `contract/v1.json` 读取原文注入训练样本，保证训练与推理口径一致。如需修改 prompt，须升 `contract_version` 并重跑数据生成与评测。
+2. **system prompt 不可修改**。`prepare_dataset.py` 直接从 `contract-v1.json` 读取原文注入训练样本，保证训练与推理口径一致。如需修改 prompt，须升 `contract_version` 并重跑数据生成与评测。
 3. **控制训练轮数**。当前约 60 条样本进入训练集，`num_train_epochs: 3` 已偏多；若 loss 很快归零且测试集表现变差，说明出现过拟合，应降到 1~2 轮或补充标注数据。
 
 ### 4.3 数据格式
@@ -265,7 +265,7 @@ python eval/run_eval.py --split test
 
 ```json
 {
-  "system": "<contract/v1.json 的 system_prompt 原文>",
+  "system": "<contract-v1.json 的 system_prompt 原文>",
   "instruction": "保修多久",
   "input": "",
   "output": "{\"need_knowledge\":true,\"harmful\":false}"
