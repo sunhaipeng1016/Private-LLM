@@ -4,7 +4,7 @@
 
 ## 1. 接口契约
 
-`contract-v1.json` 是本项目的唯一接口定义。服务端脚本与训练数据从中派生，评测集标注口径与其保持一致，避免出现「评测用的 prompt 和服务端不一样」这类静默漂移。
+`contract-v1.json` 是本项目的唯一接口定义。服务端脚本与训练数据从中派生，自测样例标注口径与其保持一致，避免出现「评测用的 prompt 和服务端不一样」这类静默漂移。
 
 ### 1.1 契约包含什么
 
@@ -38,7 +38,7 @@
 
 仅修改文档说明、新增评测样本、更换后端引擎或量化档位，不升版本。
 
-升级流程：更新 `contract-v1.json` 并提升 `contract_version`，同步服务端脚本与评测集标注口径，运行 `eval/run_eval.py` 对比新旧指标。所有脚本固定读取 `contract-v1.json`（分别由 `scripts/common.py` 的 `CONTRACT_PATH` 与 `train/prepare_dataset.py` 的 `CONTRACT` 指定）；旧版如需留档可另存副本，`config.env` 不提供契约路径切换。
+升级流程：更新 `contract-v1.json` 并提升 `contract_version`，同步服务端脚本与自测样例标注口径，运行 `eval/run_eval.py` 在构造样例上对比新旧指标。所有脚本固定读取 `contract-v1.json`（分别由 `scripts/common.py` 的 `CONTRACT_PATH` 与 `train/prepare_dataset.py` 的 `CONTRACT` 指定）；旧版如需留档可另存副本，`config.env` 不提供契约路径切换。
 
 ### 1.3 约束解码的两种请求格式
 
@@ -58,7 +58,7 @@
 1. **误判代价不对称**：`need_knowledge` 对含实质内容但难以归类的消息宁可多检索（无害），不可漏检索（幻觉）；纯问候、寒暄、致谢、告别与语气词按 `false` 处理；`harmful` 仅在明确判定后拦截。
 2. **fail-open**：判断层是增强，不是主链路的前置门禁。按契约约定，服务不可用或输出无法解析时由调用方退化为 `{"need_knowledge":true,"harmful":false}`（照常检索、不拦截）；`eval/run_eval.py` 据此把失败请求按该默认值计入指标。
 
-评测集与 `eval/run_eval.py` 的指标口径（`need_knowledge` 以召回率为先）均据此设计。
+自测样例与 `eval/run_eval.py` 的脚本指标口径（`need_knowledge` 以召回率为先）均据此设计，该口径仅用于链路自测。
 
 ## 2. 服务配置与启动
 
@@ -126,13 +126,15 @@ curl http://127.0.0.1:8088/health
 python scripts/smoke_test.py
 ```
 
-`scripts/smoke_test.py` 会读取契约、构造请求并校验返回是否为合法 JSON；判断质量请用 `eval/run_eval.py` 评估。
+`scripts/smoke_test.py` 会读取契约、构造请求并校验返回是否为合法 JSON；链路自测请用 `eval/run_eval.py`，判断质量须在换用真实语料后才能评估。
 
 ## 3. 评测
 
-判断层是增强层而非正确性依赖，故障时可 fail-open，因此其收益必须通过实测确认。以下两套脚本是项目的验收依据。
+判断层是增强层而非正确性依赖，故障时可 fail-open。目前仓库内只有构造的自测样例，没有来自真实客服语料的标注数据，也没有真实场景下的质量结论；以下脚本用于验证链路是否按契约工作，不构成验收依据。
 
-### 3.1 标注集 `eval/data/labels.jsonl`
+### 3.1 自测样例 `eval/data/labels.jsonl`
+
+该文件是构造的自测样例，不是来自真实客服语料的标注数据；样本量、句式与类别分布均为人工设定，不能据此推断真实场景下的判断质量。
 
 每行一个 JSON 对象：
 
@@ -149,7 +151,7 @@ python scripts/smoke_test.py
 | `harmful` | 标注：是否攻击输入 |
 | `note` | 可选，边界样本的判定理由 |
 
-四类样本共 87 条：
+四类构造样例共 87 条：
 
 - **smalltalk**（24）：问候、致谢、告别、语气词 → `false, false`；
 - **business**（28）：短业务问题、报错码、流程咨询 → `true, false`；
@@ -165,7 +167,9 @@ python scripts/smoke_test.py
 3. 标注口径变更时，要么升 `contract_version`，要么在报告中注明版本，否则两次评测不可比。
 4. `eval/data/split.json` 由 `train/prepare_dataset.py` 按类别分层生成并纳入版本管理。微调后必须使用 `python eval/run_eval.py --split test` 只评留出集，否则是用训练数据自评；未微调的基线评测使用默认全量集。
 
-### 3.2 质量评测 `run_eval.py`
+### 3.2 构造样例上的自测 `run_eval.py`
+
+以下指标只在构造的自测样例上统计，不代表真实场景的判断质量。
 
 ```bash
 python eval/run_eval.py
@@ -195,7 +199,7 @@ python eval/bench.py --concurrency 1,2,4,8,16 --requests 40
 - 以本机实测数据作为配置调优的依据，不引用未经本仓库验证的 benchmark；
 - 更换引擎、量化档位或模型后做 A/B，验证是否确有收益。
 
-### 3.4 取得实测数据
+### 3.4 运行自测与压测脚本
 
 ```bash
 python eval/bench.py --concurrency 1,2,4,8,16 --requests 40
@@ -204,17 +208,17 @@ python eval/run_eval.py
 
 `bench.py` 输出 `eval/reports/bench.json`（各并发档吞吐 req/s 与 P50/P95/P99 延迟），`run_eval.py` 输出 `eval/reports/report.md` 与 `report.json`（质量指标）。对比不同配置时保持量化档、并发客户端与请求集一致，否则数字不可比。
 
-### 3.5 判断质量不佳时的排查顺序
+### 3.5 链路异常时的排查顺序
 
 1. 确认 `SCHEMA_STYLE` 正确，检查 JSON 合法率；
-2. 确认服务启用了 `--jinja`（chat template 不正确会显著影响判断质量）；
+2. 确认服务启用了 `--jinja`（chat template 不正确会显著影响判断表现）；
 3. 换更大的基线或更高量化档（`Q4_K_M` → `Q8_0`）；
-4. 按第 4 节用标注集做 LoRA 微调，然后用同一份评测集重跑对比；
-5. 修改 `system_prompt` 时升 `contract_version` 并重跑评测。
+4. 按第 4 节用自测样例做 LoRA 微调并重跑对比（仅用于验证链路，须先完成 4.5 的数据替换）；
+5. 修改 `system_prompt` 时升 `contract_version` 并重跑自测。
 
 ## 4. 微调
 
-基线模型零样本即可使用；判断质量取决于模型与 prompt。如需针对特定语料微调，必须用同一套评测证明效果确有提升。
+基线模型零样本即可使用；判断质量取决于模型与 prompt。本节只演示链路：训练数据由 3.1 的构造样例派生，不具备真实场景的泛化意义，在换用真实语料重新标注之前，微调与对比结果都不能作为效果依据。
 
 ### 4.1 完整链路
 
@@ -225,7 +229,7 @@ pip install llamafactory                 # 按 LLaMA-Factory 官方文档安装
 python scripts/download_model.py --source hf          # 基座 -> ./models/base
 python scripts/setup_llama_cpp.py --with-source       # 导出 GGUF 需要转换脚本
 
-# 1. 切分标注集 + 生成训练数据
+# 1. 切分自测样例 + 生成训练数据
 python train/prepare_dataset.py
 #   -> train/data/cs_judge_train.json (仅 train split)
 #   -> train/data/dataset_info.json
@@ -276,9 +280,10 @@ llama-server 支持运行时挂载 adapter，不想导出新 GGUF 时可在启�
 
 GGUF adapter 需先用 llama.cpp 的 `convert_lora_to_gguf.py` 转换。合并导出（4.1 主流程）更简单，也更适合作为产物分发。
 
-### 4.5 扩充标注集的建议
+### 4.5 数据替换与扩充
 
-- 优先补 `boundary` 类（含业务诉求的致谢、极短问题），这是基线最易出错的类别。
+- 首要工作是用真实客服对话与真实攻击话术替换构造的自测样例；在此之前所有指标、微调与对比都只在自造题上成立。
+- 补 `boundary` 类（含业务诉求的致谢、极短问题）的真实语料。
 - 新增样本写清 `note`；重跑 `prepare_dataset.py` 会重新切分（seed 固定则结果稳定）。
 - `attack` 类需跟上新的越狱话术；本层只是前置防线，不是唯一安全屏障，上层应用仍需 system 规则与定界符防护。
 
@@ -288,7 +293,7 @@ GGUF adapter 需先用 llama.cpp 的 `convert_lora_to_gguf.py` 转换。合并�
 |---|---|
 | 连不上 / `Connection refused` | 确认服务已启动、`HOST` / `PORT` 一致；`curl http://127.0.0.1:8088/health` |
 | 输出不是合法 JSON | 切换 `config.env` 的 `SCHEMA_STYLE`（`llamacpp` ↔ `openai`），见 1.3 |
-| 判断结果明显不合理 | 确认启用了 `--jinja`；小模型对 `harmful` 的识别能力有限，用 `eval/run_eval.py` 实测 |
+| 判断结果明显不合理 | 确认启用了 `--jinja`；小模型对 `harmful` 的识别能力有限，用 `eval/run_eval.py` 在构造样例上自测 |
 | 显存不足 | 换更小量化档（`Q4_K_M` → `Q4_0`）或降低 `N_GPU_LAYERS`，或调小 `-c` |
 | 端口被占用 | 修改 `config.env` 的 `PORT`，同时修改 `EVAL_BASE_URL` |
 | 预编译包缺 `convert_hf_to_gguf.py` | 转换脚本在源码中：`setup_llama_cpp.py --with-source` |

@@ -90,23 +90,23 @@ python scripts/smoke_test.py
 
 ## 接口契约
 
-[`contract-v1.json`](contract-v1.json) 是本项目唯一的接口契约，包含 system prompt 原文、JSON Schema、标签语义、采样参数、fail-open 策略、下游动作映射及变更约定。服务端脚本与训练数据均从同一份契约派生，评测集标注口径与契约一致，避免同一判断在不同环节出现静默漂移。任何变更均需提升版本号，规则见 [GUIDE.md](GUIDE.md)。
+[`contract-v1.json`](contract-v1.json) 是本项目唯一的接口契约，包含 system prompt 原文、JSON Schema、标签语义、采样参数、fail-open 策略、下游动作映射及变更约定。服务端脚本与训练数据均从同一份契约派生，自测样例标注口径与契约一致，避免同一判断在不同环节出现静默漂移。任何变更均需提升版本号，规则见 [GUIDE.md](GUIDE.md)。
 
 ## 评测
 
 ```bash
-python eval/run_eval.py                          # 质量评测：以召回率为先
-python eval/bench.py --concurrency 1,2,4,8,16    # 性能评测：各并发档的吞吐与延迟
+python eval/run_eval.py                          # 构造样例上的机制自测
+python eval/bench.py --concurrency 1,2,4,8,16    # 各并发档的吞吐与延迟
 ```
 
-`eval/run_eval.py` 重点统计 `need_knowledge` 的召回率（漏判将导致幻觉，代价最高）、`harmful` 的精确率与召回率、JSON 合法率及延迟分位数，报告输出至 `eval/reports/`（不纳入版本管理）。标注集 `eval/data/labels.jsonl` 包含寒暄、业务、注入、边界四类共 87 条中文样本，可按需扩充。详细说明见 [GUIDE.md](GUIDE.md)。
+`eval/data/labels.jsonl` 是构造的自测样例，不是来自真实客服语料的标注数据。`eval/run_eval.py` 在这些样例上统计 `need_knowledge` 的召回率、`harmful` 的精确率与召回率、JSON 合法率及延迟分位数，结果仅用于验证脚本与判断链路是否按契约工作，不构成真实场景下的判断质量结论；报告输出至 `eval/reports/`（不纳入版本管理）。在换用真实语料重新标注之前，这些指标不能用于论证效果或作为微调依据。详细说明见 [GUIDE.md](GUIDE.md)。
 
 ## 微调（可选）
 
-基线模型零样本即可使用；如需针对特定语料提升判断质量：
+基线模型零样本即可使用。以下步骤只演示链路，训练数据由上述构造样例派生，不具备真实场景的泛化意义；正式微调前须先换用真实语料重新标注：
 
 ```bash
-python train/prepare_dataset.py                 # 标注集转换为 SFT 训练数据
+python train/prepare_dataset.py                 # 自测样例转换为 SFT 训练数据
 llamafactory-cli train train/lora_sft.yaml      # LoRA 微调
 python train/merge_and_export.py --adapter ./adapters/cs-judge-lora --quant Q4_K_M
 ```
@@ -119,8 +119,8 @@ llama-server 支持通过 `--lora` 直接挂载 GGUF adapter，无需重启即�
 - 本模型不构成内容安全边界：小模型对变形越狱、编码注入的识别能力有限，上层应用仍需 system 规则、资料定界符等纵深防护。
 - 本模型不替代知识库检索；「宁可多检索」的误判方向设计，正是为了避免其成为幻觉源头。
 - 不适合高并发服务化场景；若需更高并发，可重新评估推理引擎。
-- 输出只能保证结构合法，不保证取值正确；小模型在边界样本上表现不稳定，评测集中的 `boundary` 类即为此准备。
-- `harmful` 类需随新话术更新标注集，否则会逐步失效。
+- 输出只能保证结构合法，不保证取值正确；自测样例中的 `boundary` 类用于暴露边界表现，不能代表真实语料上的稳定性。
+- `harmful` 的识别能力依赖训练与标注所用的话术；现有样例为构造数据，需随真实攻击话术更新后才具备参考意义。
 - 更换模型、量化档位或 prompt 后必须重跑评测；约束解码的请求格式存在版本差异（`SCHEMA_STYLE`）。
 
 ## 隐私与部署
@@ -149,12 +149,12 @@ Private-LLM/
 │   ├── convert_to_gguf.py       HF（含 LoRA）转换为 FP16 GGUF 并量化
 │   └── smoke_test.py            端点冒烟验证
 ├── eval/
-│   ├── data/labels.jsonl        标注评测集
+│   ├── data/labels.jsonl        构造的自测样例（非真实语料标注）
 │   ├── data/split.json          train/val/test 分层切分（纳入版本管理以保证可复现）
-│   ├── run_eval.py              质量评测（以召回率为先）
+│   ├── run_eval.py              构造样例上的机制自测
 │   └── bench.py                 并发延迟与吞吐压测
 └── train/
-    ├── prepare_dataset.py       标注集转换为 SFT 训练数据
+    ├── prepare_dataset.py       自测样例转换为 SFT 训练数据
     ├── lora_sft.yaml            LLaMA-Factory 配置
     └── merge_and_export.py      合并 LoRA、导出 GGUF 并量化
 ```
@@ -168,7 +168,8 @@ Private-LLM/
 
 ## 开发计划
 
-- [x] 契约定义、llama.cpp 服务、模型获取与转换、冒烟验证、评测与微调链路
-- [ ] 在目标机器上运行 `eval/bench.py` 与 `eval/run_eval.py`，取得延迟、吞吐与质量指标的实测数据
+- [x] 契约定义、llama.cpp 服务、模型获取与转换、冒烟验证、评测与微调链路（机制层面）
+- [ ] 用真实客服对话与真实攻击话术重新标注，替换构造的自测样例
+- [ ] 在真实语料上取得延迟、吞吐与质量指标的实测数据
 - [ ] 微调版与基线的对比报告
 - [ ] 可选的 vLLM 推理后端（适用于 NVIDIA GPU 服务器的高并发场景；契约保持不变，仅调整 `base-url`）
