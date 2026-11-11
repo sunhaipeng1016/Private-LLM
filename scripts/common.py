@@ -41,7 +41,7 @@ def load_contract(path: Path | None = None) -> dict[str, Any]:
 
 def base_url(cfg: dict[str, str]) -> str:
     return cfg.get("EVAL_BASE_URL") or (
-        f"http://{cfg.get('HOST', '127.0.0.1')}:{cfg.get('PORT', '8080')}/v1"
+        f"http://{cfg.get('HOST', '127.0.0.1')}:{cfg.get('PORT', '8088')}/v1"
     )
 
 

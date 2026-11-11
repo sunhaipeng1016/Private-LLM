@@ -36,7 +36,7 @@ ARGS=(
   -m "$MODEL_GGUF"
   --alias "${MODEL_ALIAS:-cs-judge}"
   --host "${HOST:-127.0.0.1}"
-  --port "${PORT:-8080}"
+  --port "${PORT:-8088}"
   -c "${CTX_SIZE:-2048}"
   -np "${N_PARALLEL:-4}"
   -ngl "${N_GPU_LAYERS:-0}"
@@ -48,5 +48,5 @@ if [[ -n "${API_KEY:-}" ]]; then
 fi
 
 echo "llama-server 启动中：${ARGS[*]}"
-echo "健康检查：curl http://${HOST:-127.0.0.1}:${PORT:-8080}/health"
+echo "健康检查：curl http://${HOST:-127.0.0.1}:${PORT:-8088}/health"
 exec "$LLAMA_SERVER" "${ARGS[@]}"

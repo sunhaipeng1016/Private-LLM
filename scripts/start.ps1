@@ -41,7 +41,7 @@ $serverArgs = @(
     '-m', $model,
     '--alias', (Cfg 'MODEL_ALIAS' 'cs-judge'),
     '--host',  (Cfg 'HOST' '127.0.0.1'),
-    '--port',  (Cfg 'PORT' '8080'),
+    '--port',  (Cfg 'PORT' '8088'),
     '-c',      (Cfg 'CTX_SIZE' '2048'),
     '-np',     (Cfg 'N_PARALLEL' '4'),
     '-ngl',    (Cfg 'N_GPU_LAYERS' '0'),
@@ -52,5 +52,5 @@ $apiKey = Cfg 'API_KEY' ''
 if ($apiKey) { $serverArgs += @('--api-key', $apiKey) }
 
 Write-Host "llama-server 启动中：$($serverArgs -join ' ')"
-Write-Host "健康检查：curl http://$(Cfg 'HOST' '127.0.0.1'):$(Cfg 'PORT' '8080')/health"
+Write-Host "健康检查：curl http://$(Cfg 'HOST' '127.0.0.1'):$(Cfg 'PORT' '8088')/health"
 & $server @serverArgs

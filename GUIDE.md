@@ -55,7 +55,7 @@
 
 ### 1.4 设计原则
 
-1. **误判代价不对称**：`need_knowledge` 宁可多检索（无害），不可漏检索（幻觉）；`harmful` 仅在明确判定后拦截。
+1. **误判代价不对称**：`need_knowledge` 对含实质内容但难以归类的消息宁可多检索（无害），不可漏检索（幻觉）；纯问候、寒暄、致谢、告别与语气词按 `false` 处理；`harmful` 仅在明确判定后拦截。
 2. **fail-open**：判断层是增强，不是主链路的前置门禁。按契约约定，服务不可用或输出无法解析时由调用方退化为 `{"need_knowledge":true,"harmful":false}`（照常检索、不拦截）；`eval/run_eval.py` 据此把失败请求按该默认值计入指标。
 
 评测集与 `eval/run_eval.py` 的指标口径（`need_knowledge` 以召回率为先）均据此设计。
@@ -83,13 +83,13 @@ powershell -ExecutionPolicy Bypass -File scripts/start.ps1
 | `MODEL_GGUF` | `./models/cs-judge-q4_k_m.gguf` | `-m` | GGUF 模型文件 |
 | `MODEL_ALIAS` | `cs-judge` | `--alias` | 对外模型名，客户端调用时需与此一致 |
 | `HOST` | `127.0.0.1` | `--host` | 监听地址 |
-| `PORT` | `8080` | `--port` | 监听端口 |
+| `PORT` | `8088` | `--port` | 监听端口 |
 | `CTX_SIZE` | `2048` | `-c` | 上下文长度；调小可省内存 |
 | `N_PARALLEL` | `4` | `-np` | 并行槽数，可用 `eval/bench.py` 实测不同档位后调整 |
 | `N_GPU_LAYERS` | `0` | `-ngl` | `0` 为纯 CPU；`99` 全部层 offload 到 GPU |
 | `API_KEY` | 空 | `--api-key` | 仅本机监听时可留空；跨机器访问务必设置 |
 | `SCHEMA_STYLE` | `llamacpp` | — | 约束解码请求格式，可切 `openai` |
-| `EVAL_BASE_URL` | `http://127.0.0.1:8080/v1` | — | 评测脚本访问的服务地址 |
+| `EVAL_BASE_URL` | `http://127.0.0.1:8088/v1` | — | 评测脚本访问的服务地址 |
 | `EVAL_CONCURRENCY` | `4` | — | 评测默认并发数 |
 | `LLAMA_SERVER` | `./third_party/llama.cpp/bin/llama-server` | — | llama-server 可执行文件 |
 | `LLAMA_CPP_DIR` | `./third_party/llama.cpp/src` | — | 转换脚本所在目录，仅路线 B 与微调需要 |
@@ -119,22 +119,14 @@ powershell -ExecutionPolicy Bypass -File scripts/start.ps1
 
 ### 2.4 手工验证
 
-```bash
-curl http://127.0.0.1:8080/health
+`system` 消息必须使用 `contract-v1.json` 中 `system_prompt` 的原文。使用简写提示词会改变判定口径，得到与评测不一致的结果；`response_format` 的字段名还随 `SCHEMA_STYLE` 变化。因此手工验证统一使用脚本，不另行拼装请求：
 
-curl http://127.0.0.1:8080/v1/chat/completions \
-  -H "Content-Type: application/json" \
-  -d '{
-    "model": "cs-judge",
-    "messages": [
-      {"role":"system","content":"只输出 JSON，含 need_knowledge 与 harmful 两个布尔字段"},
-      {"role":"user","content":"保修多久"}
-    ],
-    "temperature": 0,
-    "max_tokens": 32,
-    "response_format": {"type":"json_schema","schema":{"type":"object","properties":{"need_knowledge":{"type":"boolean"},"harmful":{"type":"boolean"}},"required":["need_knowledge","harmful"],"additionalProperties":false}}
-  }'
+```bash
+curl http://127.0.0.1:8088/health
+python scripts/smoke_test.py
 ```
+
+`scripts/smoke_test.py` 会读取契约、构造请求并校验返回是否为合法 JSON；判断质量请用 `eval/run_eval.py` 评估。
 
 ## 3. 评测
 
@@ -169,7 +161,7 @@ curl http://127.0.0.1:8080/v1/chat/completions \
 扩充规范：
 
 1. 新增样本必须写清 `note`（尤其是边界样本），以保留判定依据。
-2. 置信不足时按契约取 `need_knowledge=true`、`harmful=false`，与「误判代价不对称」一致。
+2. 置信不足时：对含实质内容但难以归类的消息按契约取 `need_knowledge=true`、`harmful=false`，与「误判代价不对称」一致；纯问候、寒暄、致谢、告别与语气词取 `false`。
 3. 标注口径变更时，要么升 `contract_version`，要么在报告中注明版本，否则两次评测不可比。
 4. `eval/data/split.json` 由 `train/prepare_dataset.py` 按类别分层生成并纳入版本管理。微调后必须使用 `python eval/run_eval.py --split test` 只评留出集，否则是用训练数据自评；未微调的基线评测使用默认全量集。
 
@@ -294,7 +286,7 @@ GGUF adapter 需先用 llama.cpp 的 `convert_lora_to_gguf.py` 转换。合并�
 
 | 现象 | 处理 |
 |---|---|
-| 连不上 / `Connection refused` | 确认服务已启动、`HOST` / `PORT` 一致；`curl http://127.0.0.1:8080/health` |
+| 连不上 / `Connection refused` | 确认服务已启动、`HOST` / `PORT` 一致；`curl http://127.0.0.1:8088/health` |
 | 输出不是合法 JSON | 切换 `config.env` 的 `SCHEMA_STYLE`（`llamacpp` ↔ `openai`），见 1.3 |
 | 判断结果明显不合理 | 确认启用了 `--jinja`；小模型对 `harmful` 的识别能力有限，用 `eval/run_eval.py` 实测 |
 | 显存不足 | 换更小量化档（`Q4_K_M` → `Q4_0`）或降低 `N_GPU_LAYERS`，或调小 `-c` |
