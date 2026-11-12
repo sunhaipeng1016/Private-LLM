@@ -1,5 +1,9 @@
 # Private-LLM
 
+<p align="center">
+  <img src="logo.png" alt="Private-LLM Logo" width="160" />
+</p>
+
 基于 llama.cpp 的本地私有化轻量模型服务，面向无 GPU 的 CPU 服务器，在知识库检索与答案生成前对用户输入做一次前置判断。基线模型为 `Qwen/Qwen2.5-0.5B-Instruct`（Apache-2.0），输出两个布尔值，全程本机推理、无 API 调用。
 
 | 字段 | 含义 | 后续处理 |
