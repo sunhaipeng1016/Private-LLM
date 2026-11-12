@@ -25,7 +25,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="合并 LoRA 并导出量化 GGUF")
     parser.add_argument("--adapter", default="./adapters/cs-judge-lora")
     parser.add_argument("--base", default="./models/base-0.5b")
-    parser.add_argument("--merged", default="./models/merged")
+    parser.add_argument("--finetuned", default="./models/finetuned-0.5b")
     parser.add_argument("--quant", default="Q4_K_M")
     parser.add_argument("--out", default=None, help="最终 GGUF 路径")
     args = parser.parse_args()
@@ -44,7 +44,7 @@ def main() -> int:
 
     adapter_dir = Path(args.adapter).resolve()
     base_dir = Path(args.base).resolve()
-    merged_dir = Path(args.merged).resolve()
+    finetuned_dir = Path(args.finetuned).resolve()
     if not (adapter_dir / "adapter_config.json").exists():
         print(f"不是有效的 LoRA adapter 目录（缺 adapter_config.json）：{adapter_dir}")
         return 1
@@ -53,16 +53,16 @@ def main() -> int:
         print("先执行：python scripts/download_model.py --source hf")
         return 1
 
-    merged_dir.mkdir(parents=True, exist_ok=True)
-    print(f"合并 {adapter_dir} -> {merged_dir}")
+    finetuned_dir.mkdir(parents=True, exist_ok=True)
+    print(f"合并 {adapter_dir} -> {finetuned_dir}")
     try:
         base_model = AutoModelForCausalLM.from_pretrained(
             str(base_dir), torch_dtype="auto", device_map="cpu"
         )
         peft_model = PeftModel.from_pretrained(base_model, str(adapter_dir))
-        merged = peft_model.merge_and_unload()
-        merged.save_pretrained(str(merged_dir), safe_serialization=True)
-        AutoTokenizer.from_pretrained(str(base_dir)).save_pretrained(str(merged_dir))
+        finetuned_model = peft_model.merge_and_unload()
+        finetuned_model.save_pretrained(str(finetuned_dir), safe_serialization=True)
+        AutoTokenizer.from_pretrained(str(base_dir)).save_pretrained(str(finetuned_dir))
     except Exception as exc:  # noqa: BLE001
         print(f"合并失败：{exc}")
         return 1
@@ -74,7 +74,7 @@ def main() -> int:
     cmd = [
         sys.executable,
         str(ROOT / "scripts" / "convert_to_gguf.py"),
-        "--input", str(merged_dir),
+        "--input", str(finetuned_dir),
         "--quant", args.quant,
         "--out", out,
     ]
