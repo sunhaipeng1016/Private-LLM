@@ -39,7 +39,7 @@ if (-not (Test-Path $model)) {
 
 $serverArgs = @(
     '-m', $model,
-    '--alias', (Cfg 'MODEL_ALIAS' 'cs-judge'),
+    '--alias', (Cfg 'MODEL_ALIAS' 'qwen2.5-1.5b-instruct'),
     '--host',  (Cfg 'HOST' '127.0.0.1'),
     '--port',  (Cfg 'PORT' '8088'),
     '-c',      (Cfg 'CTX_SIZE' '2048'),

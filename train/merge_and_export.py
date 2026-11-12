@@ -6,7 +6,7 @@
   python scripts/download_model.py --source hf     # ./models/base
 
 产出默认由 config.env 的 MODEL_GGUF 派生（把 .gguf 替换为 -finetuned.gguf，
-例如 ./models/cs-judge-q4_k_m-finetuned.gguf），不覆盖基线；也可用 --out 指定。
+例如 ./models/qwen2.5-1.5b-instruct-q4_k_m-finetuned.gguf），不覆盖基线；也可用 --out 指定。
 改 config.env 的 MODEL_GGUF 指向该文件即可与基线做 A/B。
 """
 from __future__ import annotations
@@ -70,7 +70,7 @@ def main() -> int:
 
     out = args.out or cfg.get("MODEL_GGUF", "").replace(
         ".gguf", "-finetuned.gguf"
-    ) or "./models/cs-judge-finetuned-q4_k_m.gguf"
+    ) or "./models/qwen2.5-1.5b-instruct-q4_k_m-finetuned.gguf"
     cmd = [
         sys.executable,
         str(ROOT / "scripts" / "convert_to_gguf.py"),

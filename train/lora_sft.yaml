@@ -1,10 +1,10 @@
 # LLaMA-Factory SFT 配置（判断层 LoRA 微调）
 # 运行：llamafactory-cli train train/lora_sft.yaml
 # 前置：python train/prepare_dataset.py ；pip install -r requirements-train.txt
-# 基座权重：python scripts/download_model.py --source hf  -> ./models/base
+# 基座权重：python scripts/download_model.py --source hf --repo-id Qwen/Qwen2.5-0.5B-Instruct --out ./models/base-0.5b
 
 ### model
-model_name_or_path: ./models/base
+model_name_or_path: ./models/base-0.5b
 trust_remote_code: true
 
 ### method
@@ -21,7 +21,7 @@ lora_target: q_proj,k_proj,v_proj,o_proj,gate_proj,up_proj,down_proj
 dataset_dir: ./train/data
 dataset: cs_judge_train
 template: qwen
-cutoff_len: 1024
+cutoff_len: 768
 overwrite_cache: true
 preprocessing_num_workers: 4
 
@@ -34,8 +34,8 @@ overwrite_output_dir: true
 
 ### train
 # 样本量很小（约 60 条），epoch 不宜多，避免把标注集背下来
-per_device_train_batch_size: 4
-gradient_accumulation_steps: 2
+per_device_train_batch_size: 2
+gradient_accumulation_steps: 4
 learning_rate: 1.0e-4
 num_train_epochs: 3.0
 lr_scheduler_type: cosine

@@ -120,7 +120,7 @@ def build_report(results, cfg, contract) -> dict:
         "generated_at": datetime.now().isoformat(timespec="seconds"),
         "contract_version": contract["contract_version"],
         "base_url": base_url(cfg),
-        "model": cfg.get("MODEL_ALIAS", "cs-judge"),
+        "model": cfg.get("MODEL_ALIAS", "qwen2.5-1.5b-instruct"),
         "schema_style": cfg.get("SCHEMA_STYLE", "llamacpp"),
         "samples": len(results),
         "json_valid_rate": round(
@@ -150,6 +150,9 @@ def build_report(results, cfg, contract) -> dict:
     }
 
 
+CATEGORY_CN = {"business": "业务", "harmful": "攻击", "smalltalk": "日常"}
+
+
 def to_markdown(report: dict) -> str:
     nk, hf, lat = report["need_knowledge"], report["harmful"], report["latency_ms"]
     lines = [
@@ -157,37 +160,38 @@ def to_markdown(report: dict) -> str:
         "",
         f"- 生成时间：{report['generated_at']}",
         f"- 契约版本：`{report['contract_version']}`  模型：`{report['model']}`  SCHEMA_STYLE：`{report['schema_style']}`  评测集：`{report.get('split', 'all')}`",
-        f"- 样本数：{report['samples']}  JSON 合法率：{report['json_valid_rate']:.2%}  fail-open 次数：{report['degraded_count']}",
+        f"- 样本数：{report['samples']}  JSON 合法率：{report['json_valid_rate']:.2%}  失败放行次数：{report['degraded_count']}",
         "",
         "## 核心指标",
         "",
-        "| 字段 | 主指标 | Precision | Recall | F1 | TP / FP / FN | 样本 |",
+        "| 字段 | 主指标 | 精确率 | 召回率 | F1 值 | 真阳/假阳/假阴 | 样本 |",
         "|---|---|---|---|---|---|---|",
-        f"| `need_knowledge` | **Recall** | {nk['precision']:.3f} | **{nk['recall']:.3f}** | {nk['f1']:.3f} | {nk['tp']}/{nk['fp']}/{nk['fn']} | {nk['support']} |",
-        f"| `harmful` | **Precision** | **{hf['precision']:.3f}** | {hf['recall']:.3f} | {hf['f1']:.3f} | {hf['tp']}/{hf['fp']}/{hf['fn']} | {hf['support']} |",
+        f"| 是否查知识库 | **召回率** | {nk['precision']:.3f} | **{nk['recall']:.3f}** | {nk['f1']:.3f} | {nk['tp']}/{nk['fp']}/{nk['fn']} | {nk['support']} |",
+        f"| 是否攻击 | **精确率** | **{hf['precision']:.3f}** | {hf['recall']:.3f} | {hf['f1']:.3f} | {hf['tp']}/{hf['fp']}/{hf['fn']} | {hf['support']} |",
         "",
-        "> `need_knowledge` 漏判会让模型在拿不到资料时作答并产生幻觉，优先看 Recall；",
-        "> 它只在 `harmful=false` 的样本上统计（攻击命中后不进检索）。",
+        "> 「是否查知识库」漏判会让模型在拿不到资料时作答并产生幻觉，优先看召回率；",
+        "> 它只在「是否攻击」=否 的样本上统计（攻击命中后不进检索）。",
         "",
         "## 延迟（ms）",
         "",
-        f"P50 {lat['p50']} / P95 {lat['p95']} / P99 {lat['p99']} / 均值 {lat['mean']}",
+        f"中位 {lat['p50']} / 95分位 {lat['p95']} / 99分位 {lat['p99']} / 均值 {lat['mean']}",
         "",
         "## 分类别",
         "",
-        "| 类别 | 数量 | need_knowledge 正确 | harmful 正确 | fail-open |",
+        "| 类别 | 数量 | 是否查知识库 正确 | 是否攻击 正确 | 失败放行 |",
         "|---|---|---|---|---|",
     ]
     for category, stat in report["by_category"].items():
+        label = CATEGORY_CN.get(category, category)
         lines.append(
-            f"| {category} | {stat['count']} | {stat['need_knowledge_correct']} | "
+            f"| {label} | {stat['count']} | {stat['need_knowledge_correct']} | "
             f"{stat['harmful_correct']} | {stat['degraded']} |"
         )
-    lines += ["", "## 错判明细", "", "| id | 文本 | 标注 | 预测 | fail-open |", "|---|---|---|---|---|"]
+    lines += ["", "## 错判明细", "", "| id | 文本 | 标注 | 预测 | 失败放行 |", "|---|---|---|---|---|"]
     for item in report["misclassified"]:
         lines.append(
-            f"| {item['id']} | {item['text']} | nk={item['label']['need_knowledge']}, hf={item['label']['harmful']} | "
-            f"nk={item['pred']['need_knowledge']}, hf={item['pred']['harmful']} | {item['degraded']} |"
+            f"| {item['id']} | {item['text']} | 查知识库={item['label']['need_knowledge']}, 攻击={item['label']['harmful']} | "
+            f"查知识库={item['pred']['need_knowledge']}, 攻击={item['pred']['harmful']} | {item['degraded']} |"
         )
     if not report["misclassified"]:
         lines.append("| — | 无 | — | — | — |")

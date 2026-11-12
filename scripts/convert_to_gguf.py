@@ -89,7 +89,7 @@ def main() -> int:
             print("  未找到 llama-quantize —— 请确认预编译包已解压到 LLAMA_SERVER 所在目录。")
         return 1
 
-    out_path = Path(args.out or cfg.get("MODEL_GGUF", "./models/cs-judge-q4_k_m.gguf")).resolve()
+    out_path = Path(args.out or cfg.get("MODEL_GGUF", "./models/qwen2.5-1.5b-instruct-q4_k_m.gguf")).resolve()
     out_path.parent.mkdir(parents=True, exist_ok=True)
     f16 = out_path.with_name(out_path.stem + "-f16.gguf")
 

@@ -80,8 +80,8 @@ powershell -ExecutionPolicy Bypass -File scripts/start.ps1
 
 | 配置项 | 默认值 | 对应启动参数 | 说明 |
 |---|---|---|---|
-| `MODEL_GGUF` | `./models/cs-judge-q4_k_m.gguf` | `-m` | GGUF 模型文件 |
-| `MODEL_ALIAS` | `cs-judge` | `--alias` | 对外模型名，客户端调用时需与此一致 |
+| `MODEL_GGUF` | `./models/qwen2.5-1.5b-instruct-q4_k_m.gguf` | `-m` | GGUF 模型文件 |
+| `MODEL_ALIAS` | `qwen2.5-1.5b-instruct` | `--alias` | 对外模型名，客户端调用时需与此一致 |
 | `HOST` | `127.0.0.1` | `--host` | 监听地址 |
 | `PORT` | `8088` | `--port` | 监听端口 |
 | `CTX_SIZE` | `2048` | `-c` | 上下文长度；调小可省内存 |
@@ -241,7 +241,7 @@ llamafactory-cli train train/lora_sft.yaml
 
 # 3. 合并并导出量化 GGUF（不覆盖基线）
 python train/merge_and_export.py --adapter ./adapters/cs-judge-lora --quant Q4_K_M
-#   -> ./models/cs-judge-q4_k_m-finetuned.gguf（默认，由 MODEL_GGUF 派生；可用 --out 指定）
+#   -> ./models/qwen2.5-1.5b-instruct-q4_k_m-finetuned.gguf（默认，由 MODEL_GGUF 派生；可用 --out 指定）
 
 # 4. A/B
 #    改 config.env 的 MODEL_GGUF 指向微调版，重启服务

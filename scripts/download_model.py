@@ -48,7 +48,7 @@ def main() -> int:
 
     repo = args.repo_id or GGUF_REPO
     fname = args.file or GGUF_FILE
-    target = Path(args.out or "./models/cs-judge-q4_k_m.gguf").resolve()
+    target = Path(args.out or "./models/qwen2.5-1.5b-instruct-q4_k_m.gguf").resolve()
     target.parent.mkdir(parents=True, exist_ok=True)
     print(f"下载 GGUF {repo}/{fname} -> {target}")
     try:
