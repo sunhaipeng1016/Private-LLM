@@ -1,11 +1,4 @@
-"""从 ModelScope 下载基线模型。
-
-两条路线：
-  --source gguf  下载现成量化 GGUF（最快，零转换）
-  --source hf    下载 HF safetensors 权重（供 convert_to_gguf.py 或微调使用）
-
-权重一律不入 git，下载到 ./models/（见 .gitignore）。
-"""
+"""从 ModelScope 下载基线模型（GGUF 或 HF 权重）。"""
 from __future__ import annotations
 
 import argparse

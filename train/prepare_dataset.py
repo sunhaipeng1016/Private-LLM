@@ -1,13 +1,4 @@
-"""把 data/eval/labels.jsonl 按类别分层切分，并生成 LLaMA-Factory 训练数据。
-
-产出：
-  data/train/cs_judge_train.json   LLaMA-Factory alpaca 格式（仅 train split）
-  data/train/dataset_info.json     数据集注册
-  data/eval/split.json             id -> split（入库，保证评测可复现）
-
-重要：微调后必须用 `python eval/run_eval.py --split test` 只评留出集，
-否则就是拿训练数据自评，指标没有意义。
-"""
+"""标注集分层切分并生成 LLaMA-Factory 训练数据。微调后须用 --split test 评测。"""
 from __future__ import annotations
 
 import argparse

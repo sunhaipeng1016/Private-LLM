@@ -1,11 +1,4 @@
-"""把 HF safetensors 权重转成 FP16 GGUF 再量化，产出可直接给 llama-server 加载的文件。
-
-前置：
-  python scripts/setup_llama_cpp.py --with-source   # 预编译包不含转换脚本
-  pip install -r requirements-train.txt            # convert_hf_to_gguf.py 依赖 torch/transformers
-
-流程：convert_hf_to_gguf.py -> FP16 GGUF -> llama-quantize -> Q4_K_M（或其他档位）
-"""
+"""HF 权重转 FP16 GGUF 再量化，产出可部署的 GGUF。"""
 from __future__ import annotations
 
 import argparse

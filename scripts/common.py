@@ -1,8 +1,4 @@
-"""共享工具：配置加载、契约加载、OpenAI 兼容请求、容错解析。
-
-所有脚本请从仓库根目录运行。本模块同时被 scripts/ 与 eval/ 下的脚本导入。
-判断层的任何异常都不应向调用方冒泡——统一由调用方按契约 fail-open。
-"""
+"""共享工具：配置/契约加载、OpenAI 兼容请求与容错解析。"""
 from __future__ import annotations
 
 import json

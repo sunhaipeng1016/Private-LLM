@@ -1,14 +1,4 @@
-"""按平台下载 llama.cpp 官方预编译二进制；可选同时下载源码（GGUF 转换/微调需要）。
-
-用法：
-  python scripts/setup_llama_cpp.py --list-only       # 只列出 release 资产，不下载
-  python scripts/setup_llama_cpp.py                   # 下载 CPU 版预编译包
-  python scripts/setup_llama_cpp.py --backend cuda    # 选 CUDA 版（需 NVIDIA 驱动）
-  python scripts/setup_llama_cpp.py --with-source     # 额外下载源码
-  python scripts/setup_llama_cpp.py --asset <资产名>  # 手动指定资产
-
-预编译包不含 convert_hf_to_gguf.py，走「路线 B：HF → GGUF」或微调时必须 --with-source。
-"""
+"""下载 llama.cpp 官方预编译二进制；--with-source 额外下载源码（转换/微调需要）。"""
 from __future__ import annotations
 
 import argparse
@@ -111,11 +101,7 @@ def download(url: str) -> bytes:
 
 
 def extract_flat(data: bytes, out_dir: Path, asset_name: str) -> None:
-    """把压缩包内所有文件平铺到 out_dir，保证可执行文件与动态库同目录。
-
-    Windows 用 .zip，macOS / Linux 用 .tar.gz；两者都需要平铺，
-    否则动态库（dll / dylib）与可执行文件不在同一目录会导致启动失败。
-    """
+    """把压缩包平铺到 out_dir，保证可执行文件与动态库同目录。"""
     out_dir.mkdir(parents=True, exist_ok=True)
     if asset_name.endswith(".tar.gz"):
         with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tf:

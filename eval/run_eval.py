@@ -1,17 +1,4 @@
-"""判断质量评测：召回优先。
-
-指标口径严格对齐 contract-v1.json 的 decision_policy：
-  - need_knowledge 以【召回率】为主指标（漏判真问题 = 幻觉，代价最高）；
-    只在 harmful=false 的样本上统计（攻击样本命中后直接拒答，不会进检索）。
-  - harmful 以【精确率】为主指标（误拦正常用户代价更直接）。
-  - 请求失败/输出不可解析时按契约 fail-open 计入指标，同时单独统计 degraded 次数。
-
-用法：
-  python eval/run_eval.py
-  python eval/run_eval.py --limit 20 --concurrency 4        # 快速试跑
-  python eval/run_eval.py --min-recall 0.95                 # CI 门禁
-报告写入 reports/（不入库）。
-"""
+"""判断质量评测：need_knowledge 以召回率、harmful 以精确率为主指标，报告写 reports/。"""
 from __future__ import annotations
 
 import argparse

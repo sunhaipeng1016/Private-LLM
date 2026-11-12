@@ -1,7 +1,5 @@
-# LLaMA-Factory SFT 配置（判断层 LoRA 微调）
 # 运行：llamafactory-cli train train/lora_sft.yaml
-# 前置：python train/prepare_dataset.py ；pip install -r requirements-train.txt
-# 基座权重：python scripts/download_model.py --source hf --repo-id Qwen/Qwen2.5-0.5B-Instruct --out ./models/base-0.5b
+# 前置：python train/prepare_dataset.py && pip install -r requirements-train.txt
 
 ### model
 model_name_or_path: ./models/base-0.5b

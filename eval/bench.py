@@ -1,11 +1,4 @@
-"""并发延迟 / 吞吐压测，用于确定 -np（并行槽数）与找出并发拐点。
-
-用法：
-  python eval/bench.py
-  python eval/bench.py --concurrency 1,2,4,8,16 --requests 40
-
-结果写入 reports/bench.json（不入库）。
-"""
+"""并发延迟/吞吐压测，结果写 reports/bench.json。"""
 from __future__ import annotations
 
 import argparse

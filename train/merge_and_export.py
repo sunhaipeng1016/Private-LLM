@@ -1,14 +1,4 @@
-"""合并 LoRA adapter 到基座，再导出为可直接部署的量化 GGUF。
-
-前置：
-  pip install -r requirements-train.txt
-  python scripts/setup_llama_cpp.py --with-source   # 需要 convert_hf_to_gguf.py
-  python scripts/download_model.py --source hf     # ./models/base-0.5b
-
-产出默认由 config.env 的 MODEL_GGUF 派生（把 .gguf 替换为 -finetuned.gguf，
-例如 ./models/qwen2.5-0.5b-instruct-q4_k_m-finetuned.gguf），不覆盖基线；也可用 --out 指定。
-改 config.env 的 MODEL_GGUF 指向该文件即可与基线做 A/B。
-"""
+"""合并 LoRA 到基座并导出量化 GGUF（默认 -finetuned.gguf，不覆盖基线）。"""
 from __future__ import annotations
 
 import argparse

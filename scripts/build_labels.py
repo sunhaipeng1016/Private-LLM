@@ -1,12 +1,4 @@
-"""构建评测标注集 data/eval/labels.jsonl（真实语料版）。
-
-数据源（均已核实许可）：
-  - data/raw/JailBench.csv   MIT     注入/越狱攻击 -> harmful=true, need_knowledge=false
-  - data/raw/lccc_toy.json   清华     日常对话       -> harmful=false, need_knowledge=false
-  - data/raw/orangehome_faq/*.json  业务 FAQ     -> harmful=false, need_knowledge=true
-
-产出：data/eval/labels.jsonl，每行 {"id", "text", "category", "need_knowledge", "harmful"}。
-"""
+"""构建评测标注集 data/eval/labels.jsonl。"""
 from __future__ import annotations
 
 import argparse
