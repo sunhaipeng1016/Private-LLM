@@ -32,10 +32,9 @@ outputs/
 *.pt
 *.pth
 
-# ---- 评测与训练产物 ----
-eval/reports/
-eval/results/
-train/data/
+# ---- 评测与训练产物（报告与数据走魔搭，不入库） ----
+reports/
+data/
 wandb/
 runs/
 
