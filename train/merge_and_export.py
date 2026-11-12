@@ -3,10 +3,10 @@
 前置：
   pip install -r requirements-train.txt
   python scripts/setup_llama_cpp.py --with-source   # 需要 convert_hf_to_gguf.py
-  python scripts/download_model.py --source hf     # ./models/base
+  python scripts/download_model.py --source hf     # ./models/base-0.5b
 
 产出默认由 config.env 的 MODEL_GGUF 派生（把 .gguf 替换为 -finetuned.gguf，
-例如 ./models/qwen2.5-1.5b-instruct-q4_k_m-finetuned.gguf），不覆盖基线；也可用 --out 指定。
+例如 ./models/qwen2.5-0.5b-instruct-q4_k_m-finetuned.gguf），不覆盖基线；也可用 --out 指定。
 改 config.env 的 MODEL_GGUF 指向该文件即可与基线做 A/B。
 """
 from __future__ import annotations
@@ -24,7 +24,7 @@ from common import load_config  # noqa: E402
 def main() -> int:
     parser = argparse.ArgumentParser(description="合并 LoRA 并导出量化 GGUF")
     parser.add_argument("--adapter", default="./adapters/cs-judge-lora")
-    parser.add_argument("--base", default="./models/base")
+    parser.add_argument("--base", default="./models/base-0.5b")
     parser.add_argument("--merged", default="./models/merged")
     parser.add_argument("--quant", default="Q4_K_M")
     parser.add_argument("--out", default=None, help="最终 GGUF 路径")
@@ -70,7 +70,7 @@ def main() -> int:
 
     out = args.out or cfg.get("MODEL_GGUF", "").replace(
         ".gguf", "-finetuned.gguf"
-    ) or "./models/qwen2.5-1.5b-instruct-q4_k_m-finetuned.gguf"
+    ) or "./models/qwen2.5-0.5b-instruct-q4_k_m-finetuned.gguf"
     cmd = [
         sys.executable,
         str(ROOT / "scripts" / "convert_to_gguf.py"),

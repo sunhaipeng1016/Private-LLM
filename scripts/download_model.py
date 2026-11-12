@@ -15,9 +15,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-HF_REPO = "Qwen/Qwen2.5-1.5B-Instruct"
-GGUF_REPO = "Qwen/Qwen2.5-1.5B-Instruct-GGUF"
-GGUF_FILE = "qwen2.5-1.5b-instruct-q4_k_m.gguf"
+HF_REPO = "Qwen/Qwen2.5-0.5B-Instruct"
+GGUF_REPO = "Qwen/Qwen2.5-0.5B-Instruct-GGUF"
+GGUF_FILE = "qwen2.5-0.5b-instruct-q4_k_m.gguf"
 
 
 def main() -> int:
@@ -38,7 +38,7 @@ def main() -> int:
 
     if args.source == "hf":
         repo = args.repo_id or HF_REPO
-        out = Path(args.out or "./models/base").resolve()
+        out = Path(args.out or "./models/base-0.5b").resolve()
         out.mkdir(parents=True, exist_ok=True)
         print(f"下载 HF 权重 {repo} -> {out}")
         snapshot_download(repo, local_dir=str(out), revision=args.revision)
@@ -48,7 +48,7 @@ def main() -> int:
 
     repo = args.repo_id or GGUF_REPO
     fname = args.file or GGUF_FILE
-    target = Path(args.out or "./models/qwen2.5-1.5b-instruct-q4_k_m.gguf").resolve()
+    target = Path(args.out or "./models/qwen2.5-0.5b-instruct-q4_k_m.gguf").resolve()
     target.parent.mkdir(parents=True, exist_ok=True)
     print(f"下载 GGUF {repo}/{fname} -> {target}")
     try:

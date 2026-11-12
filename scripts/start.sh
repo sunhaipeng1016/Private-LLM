@@ -34,7 +34,7 @@ fi
 
 ARGS=(
   -m "$MODEL_GGUF"
-  --alias "${MODEL_ALIAS:-qwen2.5-1.5b-instruct}"
+  --alias "${MODEL_ALIAS:-qwen2.5-0.5b-instruct}"
   --host "${HOST:-127.0.0.1}"
   --port "${PORT:-8088}"
   -c "${CTX_SIZE:-2048}"

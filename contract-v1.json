@@ -7,7 +7,7 @@
     "protocol": "OpenAI-compatible Chat Completions",
     "endpoint": "/v1/chat/completions",
     "default_base_url": "http://127.0.0.1:8088/v1",
-    "model_alias": "qwen2.5-1.5b-instruct",
+    "model_alias": "qwen2.5-0.5b-instruct",
     "note": "任何提供 OpenAI 兼容 /v1/chat/completions 的引擎（llama.cpp / Ollama / vLLM / SGLang）都可作为后端，客户端只需配置 base_url 与 model_alias。"
   },
 

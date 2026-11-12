@@ -10,7 +10,7 @@
   python eval/run_eval.py
   python eval/run_eval.py --limit 20 --concurrency 4        # 快速试跑
   python eval/run_eval.py --min-recall 0.95                 # CI 门禁
-报告写入 eval/reports/（不入库）。
+报告写入 reports/（不入库）。
 """
 from __future__ import annotations
 
@@ -32,8 +32,8 @@ from common import (  # noqa: E402
     quantile,
 )
 
-DATA = ROOT / "eval" / "data" / "labels.jsonl"
-REPORTS = ROOT / "eval" / "reports"
+DATA = ROOT / "data" / "eval" / "labels.jsonl"
+REPORTS = ROOT / "reports"
 
 
 def load_labels(path: Path, limit: int | None) -> list[dict]:
@@ -120,7 +120,7 @@ def build_report(results, cfg, contract) -> dict:
         "generated_at": datetime.now().isoformat(timespec="seconds"),
         "contract_version": contract["contract_version"],
         "base_url": base_url(cfg),
-        "model": cfg.get("MODEL_ALIAS", "qwen2.5-1.5b-instruct"),
+        "model": cfg.get("MODEL_ALIAS", "qwen2.5-0.5b-instruct"),
         "schema_style": cfg.get("SCHEMA_STYLE", "llamacpp"),
         "samples": len(results),
         "json_valid_rate": round(
@@ -205,7 +205,7 @@ def main() -> int:
     parser.add_argument("--timeout", type=float, default=15.0)
     parser.add_argument("--min-recall", type=float, default=None, help="need_knowledge 召回率门禁")
     parser.add_argument("--split", choices=["all", "train", "val", "test"], default="all",
-                        help="按 eval/data/split.json 过滤；微调后必须用 test")
+                        help="按 data/eval/split.json 过滤；微调后必须用 test")
     args = parser.parse_args()
 
     try:
@@ -216,9 +216,9 @@ def main() -> int:
         print(f"[FAIL] {exc}")
         return 1
     if args.split != "all":
-        split_file = ROOT / "eval" / "data" / "split.json"
+        split_file = ROOT / "data" / "eval" / "split.json"
         if not split_file.exists():
-            print("[FAIL] 缺少 eval/data/split.json，先跑 python train/prepare_dataset.py")
+            print("[FAIL] 缺少 data/eval/split.json，先跑 python train/prepare_dataset.py")
             return 1
         chosen = set(json.loads(split_file.read_text(encoding="utf-8"))[args.split])
         items = [item for item in items if item["id"] in chosen]

@@ -51,7 +51,7 @@ def run(cmd: list[str], label: str) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="HF 权重 -> GGUF -> 量化")
-    parser.add_argument("--input", default="./models/base", help="HF 权重目录（含 config.json）")
+    parser.add_argument("--input", default="./models/base-0.5b", help="HF 权重目录（含 config.json）")
     parser.add_argument("--out", default=None, help="最终 GGUF 路径，默认取 config.env 的 MODEL_GGUF")
     parser.add_argument("--quant", default="Q4_K_M", help="量化档位，如 Q4_K_M / Q8_0 / F16")
     parser.add_argument("--keep-f16", action="store_true", help="保留中间 FP16 GGUF（体积较大）")
@@ -89,7 +89,7 @@ def main() -> int:
             print("  未找到 llama-quantize —— 请确认预编译包已解压到 LLAMA_SERVER 所在目录。")
         return 1
 
-    out_path = Path(args.out or cfg.get("MODEL_GGUF", "./models/qwen2.5-1.5b-instruct-q4_k_m.gguf")).resolve()
+    out_path = Path(args.out or cfg.get("MODEL_GGUF", "./models/qwen2.5-0.5b-instruct-q4_k_m.gguf")).resolve()
     out_path.parent.mkdir(parents=True, exist_ok=True)
     f16 = out_path.with_name(out_path.stem + "-f16.gguf")
 

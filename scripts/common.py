@@ -77,7 +77,7 @@ def chat_completion(
 
     sampling = contract.get("sampling", {})
     payload: dict[str, Any] = {
-        "model": cfg.get("MODEL_ALIAS", "qwen2.5-1.5b-instruct"),
+        "model": cfg.get("MODEL_ALIAS", "qwen2.5-0.5b-instruct"),
         "messages": [
             {"role": "system", "content": contract["system_prompt"]},
             {"role": "user", "content": question},

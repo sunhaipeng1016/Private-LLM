@@ -18,7 +18,7 @@ lora_target: q_proj,k_proj,v_proj,o_proj,gate_proj,up_proj,down_proj
 
 ### dataset
 # dataset_info.json 由 prepare_dataset.py 生成，只含 train split
-dataset_dir: ./train/data
+dataset_dir: ./data/train
 dataset: cs_judge_train
 template: qwen
 cutoff_len: 768
@@ -33,7 +33,7 @@ plot_loss: true
 overwrite_output_dir: true
 
 ### train
-# 样本量很小（约 60 条），epoch 不宜多，避免把标注集背下来
+# 训练集为真实语料 train split（data/eval/split.json，约 1.1 万条）
 per_device_train_batch_size: 2
 gradient_accumulation_steps: 4
 learning_rate: 1.0e-4

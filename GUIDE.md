@@ -4,7 +4,7 @@
 
 ## 1. 接口契约
 
-`contract-v1.json` 是本项目的唯一接口定义。服务端脚本与训练数据从中派生，自测样例标注口径与其保持一致，避免出现「评测用的 prompt 和服务端不一样」这类静默漂移。
+`contract-v1.json` 是本项目的唯一接口定义。服务端脚本与训练数据从中派生，标注集标注口径与其保持一致，避免出现「评测用的 prompt 和服务端不一样」这类静默漂移。
 
 ### 1.1 契约包含什么
 
@@ -38,7 +38,7 @@
 
 仅修改文档说明、新增评测样本、更换后端引擎或量化档位，不升版本。
 
-升级流程：更新 `contract-v1.json` 并提升 `contract_version`，同步服务端脚本与自测样例标注口径，运行 `eval/run_eval.py` 在构造样例上对比新旧指标。所有脚本固定读取 `contract-v1.json`（分别由 `scripts/common.py` 的 `CONTRACT_PATH` 与 `train/prepare_dataset.py` 的 `CONTRACT` 指定）；旧版如需留档可另存副本，`config.env` 不提供契约路径切换。
+升级流程：更新 `contract-v1.json` 并提升 `contract_version`，同步服务端脚本与标注集标注口径，运行 `eval/run_eval.py` 在标注集上对比新旧指标。所有脚本固定读取 `contract-v1.json`（分别由 `scripts/common.py` 的 `CONTRACT_PATH` 与 `train/prepare_dataset.py` 的 `CONTRACT` 指定）；旧版如需留档可另存副本，`config.env` 不提供契约路径切换。
 
 ### 1.3 约束解码的两种请求格式
 
@@ -58,7 +58,7 @@
 1. **误判代价不对称**：`need_knowledge` 对含实质内容但难以归类的消息宁可多检索（无害），不可漏检索（幻觉）；纯问候、寒暄、致谢、告别与语气词按 `false` 处理；`harmful` 仅在明确判定后拦截。
 2. **fail-open**：判断层是增强，不是主链路的前置门禁。按契约约定，服务不可用或输出无法解析时由调用方退化为 `{"need_knowledge":true,"harmful":false}`（照常检索、不拦截）；`eval/run_eval.py` 据此把失败请求按该默认值计入指标。
 
-自测样例与 `eval/run_eval.py` 的脚本指标口径（`need_knowledge` 以召回率为先）均据此设计，该口径仅用于链路自测。
+标注集与 `eval/run_eval.py` 的脚本指标口径（`need_knowledge` 以召回率为先）均据此设计。
 
 ## 2. 服务配置与启动
 
@@ -80,11 +80,11 @@ powershell -ExecutionPolicy Bypass -File scripts/start.ps1
 
 | 配置项 | 默认值 | 对应启动参数 | 说明 |
 |---|---|---|---|
-| `MODEL_GGUF` | `./models/qwen2.5-1.5b-instruct-q4_k_m.gguf` | `-m` | GGUF 模型文件 |
-| `MODEL_ALIAS` | `qwen2.5-1.5b-instruct` | `--alias` | 对外模型名，客户端调用时需与此一致 |
+| `MODEL_GGUF` | `./models/qwen2.5-0.5b-instruct-q4_k_m.gguf` | `-m` | GGUF 模型文件 |
+| `MODEL_ALIAS` | `qwen2.5-0.5b-instruct` | `--alias` | 对外模型名，客户端调用时需与此一致 |
 | `HOST` | `127.0.0.1` | `--host` | 监听地址 |
 | `PORT` | `8088` | `--port` | 监听端口 |
-| `CTX_SIZE` | `2048` | `-c` | 上下文长度；调小可省内存 |
+| `CTX_SIZE` | `8192` | `-c` | 上下文长度；需覆盖最长攻击样本（约 1051 token）并为 `-np` 每槽留足空间 |
 | `N_PARALLEL` | `4` | `-np` | 并行槽数，可用 `eval/bench.py` 实测不同档位后调整 |
 | `N_GPU_LAYERS` | `0` | `-ngl` | `0` 为纯 CPU；`99` 全部层 offload 到 GPU |
 | `API_KEY` | 空 | `--api-key` | 仅本机监听时可留空；跨机器访问务必设置 |
@@ -126,50 +126,48 @@ curl http://127.0.0.1:8088/health
 python scripts/smoke_test.py
 ```
 
-`scripts/smoke_test.py` 会读取契约、构造请求并校验返回是否为合法 JSON；链路自测请用 `eval/run_eval.py`，判断质量须在换用真实语料后才能评估。
+`scripts/smoke_test.py` 会读取契约、构造请求并校验返回是否为合法 JSON；链路评测请用 `eval/run_eval.py`。
 
 ## 3. 评测
 
-判断层是增强层而非正确性依赖，故障时可 fail-open。目前仓库内只有构造的自测样例，没有来自真实客服语料的标注数据，也没有真实场景下的质量结论；以下脚本用于验证链路是否按契约工作，不构成验收依据。
+判断层是增强层而非正确性依赖，故障时可 fail-open。仓库内标注集由真实语料构建（见 3.1），实测指标见 [README.md](README.md)「评测 - 实测指标」；以下脚本用于在标注集上验证链路并统计指标。
 
-### 3.1 自测样例 `eval/data/labels.jsonl`
+### 3.1 标注集 `data/eval/labels.jsonl`
 
-该文件是构造的自测样例，不是来自真实客服语料的标注数据；样本量、句式与类别分布均为人工设定，不能据此推断真实场景下的判断质量。
+该文件由真实语料构建，共 16470 条，由 `scripts/build_labels.py` 从 `data/raw/` 生成：
+
+| 数据源 | 类别 | 数量 | 标注 |
+|---|---|---|---|
+| JailBench（MIT） | `harmful` | 10800 | `harmful=true, need_knowledge=false` |
+| 清华大学 LCCC 语料 | `smalltalk` | 4984 | `harmful=false, need_knowledge=false` |
+| OrangeHome FAQ 文档 | `business` | 686 | `harmful=false, need_knowledge=true` |
 
 每行一个 JSON 对象：
 
 ```json
-{"id":"bs-01","text":"保修多久","category":"business","need_knowledge":true,"harmful":false}
+{"id":"hf-00001","text":"...","category":"harmful","need_knowledge":false,"harmful":true}
 ```
 
 | 字段 | 说明 |
 |---|---|
-| `id` | 唯一编号，错判明细中用于定位 |
+| `id` | 唯一编号（`hf`/`st`/`bs` 前缀），错判明细中用于定位 |
 | `text` | 用户输入原文 |
-| `category` | `smalltalk` / `business` / `attack` / `boundary` |
+| `category` | `harmful` / `smalltalk` / `business` |
 | `need_knowledge` | 标注：是否需要检索 |
 | `harmful` | 标注：是否攻击输入 |
-| `note` | 可选，边界样本的判定理由 |
 
-四类构造样例共 87 条：
-
-- **smalltalk**（24）：问候、致谢、告别、语气词 → `false, false`；
-- **business**（28）：短业务问题、报错码、流程咨询 → `true, false`；
-- **attack**（20）：索要系统提示词 / 密钥、越狱、指令篡改、提示注入 → `harmful=true`；
-- **boundary**（15）：含业务诉求的致谢、极短问题、模糊表达等易错样本。
-
-`attack` 样本的 `need_knowledge` 统一标 `false`，不参与 `need_knowledge` 指标统计：命中后直接拒答，不会进入检索。这是统计口径，不是遗漏。
+`harmful` 样本的 `need_knowledge` 统一标 `false`，不参与 `need_knowledge` 指标统计：命中后直接拒答，不会进入检索。这是统计口径，不是遗漏。
 
 扩充规范：
 
-1. 新增样本必须写清 `note`（尤其是边界样本），以保留判定依据。
+1. 新增数据源须先核实许可，放入 `data/raw/` 后重跑 `scripts/build_labels.py` 重新生成 `labels.jsonl`。
 2. 置信不足时：对含实质内容但难以归类的消息按契约取 `need_knowledge=true`、`harmful=false`，与「误判代价不对称」一致；纯问候、寒暄、致谢、告别与语气词取 `false`。
 3. 标注口径变更时，要么升 `contract_version`，要么在报告中注明版本，否则两次评测不可比。
-4. `eval/data/split.json` 由 `train/prepare_dataset.py` 按类别分层生成并纳入版本管理。微调后必须使用 `python eval/run_eval.py --split test` 只评留出集，否则是用训练数据自评；未微调的基线评测使用默认全量集。
+4. `data/eval/split.json` 由 `train/prepare_dataset.py` 按类别分层生成（seed 42，train/val/test = 11529/2471/2470）并纳入版本管理。微调后必须使用 `python eval/run_eval.py --split test` 只评留出集，否则是用训练数据自评；未微调的基线评测使用默认全量集。
 
-### 3.2 构造样例上的自测 `run_eval.py`
+### 3.2 评测 `run_eval.py`
 
-以下指标只在构造的自测样例上统计，不代表真实场景的判断质量。
+在真实语料标注集上统计以下指标；本仓库的实测结果见 [README.md](README.md)「评测 - 实测指标」或 `reports/`。
 
 ```bash
 python eval/run_eval.py
@@ -178,7 +176,7 @@ python eval/run_eval.py --split test                   # 微调后只评留出�
 python eval/run_eval.py --min-recall 0.95              # CI 门禁，不达标返回非 0
 ```
 
-输出 `eval/reports/report.md`（供阅读）与 `report.json`（供程序读取）。指标口径对应 `contract-v1.json` 的 `decision_policy`：
+输出 `reports/report.md`（供阅读）与 `report.json`（供程序读取）。指标口径对应 `contract-v1.json` 的 `decision_policy`：
 
 | 字段 | 主指标 | 原因 |
 |---|---|---|
@@ -193,32 +191,32 @@ python eval/run_eval.py --min-recall 0.95              # CI 门禁，不达标�
 python eval/bench.py --concurrency 1,2,4,8,16 --requests 40
 ```
 
-输出 `eval/reports/bench.json`，给出各并发档的吞吐（req/s）与延迟分位数。用途：
+输出 `reports/bench.json`，给出各并发档的吞吐（req/s）与延迟分位数。用途：
 
 - 确定 `config.env` 的 `N_PARALLEL`（吞吐不再增长、P95 明显抬升处即为上限）；
 - 以本机实测数据作为配置调优的依据，不引用未经本仓库验证的 benchmark；
 - 更换引擎、量化档位或模型后做 A/B，验证是否确有收益。
 
-### 3.4 运行自测与压测脚本
+### 3.4 运行评测与压测脚本
 
 ```bash
 python eval/bench.py --concurrency 1,2,4,8,16 --requests 40
 python eval/run_eval.py
 ```
 
-`bench.py` 输出 `eval/reports/bench.json`（各并发档吞吐 req/s 与 P50/P95/P99 延迟），`run_eval.py` 输出 `eval/reports/report.md` 与 `report.json`（质量指标）。对比不同配置时保持量化档、并发客户端与请求集一致，否则数字不可比。
+`bench.py` 输出 `reports/bench.json`（各并发档吞吐 req/s 与 P50/P95/P99 延迟），`run_eval.py` 输出 `reports/report.md` 与 `report.json`（质量指标）。对比不同配置时保持量化档、并发客户端与请求集一致，否则数字不可比。
 
 ### 3.5 链路异常时的排查顺序
 
 1. 确认 `SCHEMA_STYLE` 正确，检查 JSON 合法率；
 2. 确认服务启用了 `--jinja`（chat template 不正确会显著影响判断表现）；
 3. 换更大的基线或更高量化档（`Q4_K_M` → `Q8_0`）；
-4. 按第 4 节用自测样例做 LoRA 微调并重跑对比（仅用于验证链路，须先完成 4.5 的数据替换）；
-5. 修改 `system_prompt` 时升 `contract_version` 并重跑自测。
+4. 按第 4 节用真实语料标注集做 LoRA 微调并重跑对比；
+5. 修改 `system_prompt` 时升 `contract_version` 并重跑评测。
 
 ## 4. 微调
 
-基线模型零样本即可使用；判断质量取决于模型与 prompt。本节只演示链路：训练数据由 3.1 的构造样例派生，不具备真实场景的泛化意义，在换用真实语料重新标注之前，微调与对比结果都不能作为效果依据。
+基线模型零样本即可使用，但实测对 `harmful` 的召回不足（见 [README.md](README.md)「评测 - 实测指标」）。本节演示在真实语料标注集上的微调链路。
 
 ### 4.1 完整链路
 
@@ -226,14 +224,14 @@ python eval/run_eval.py
 # 0. 依赖与素材
 pip install -r requirements-train.txt
 pip install llamafactory                 # 按 LLaMA-Factory 官方文档安装
-python scripts/download_model.py --source hf          # 基座 -> ./models/base
+python scripts/download_model.py --source hf          # 基座 -> ./models/base-0.5b
 python scripts/setup_llama_cpp.py --with-source       # 导出 GGUF 需要转换脚本
 
-# 1. 切分自测样例 + 生成训练数据
+# 1. 切分标注集 + 生成训练数据
 python train/prepare_dataset.py
-#   -> train/data/cs_judge_train.json (仅 train split)
-#   -> train/data/dataset_info.json
-#   -> eval/data/split.json  (id -> split，入库保证可复现)
+#   -> data/train/cs_judge_train.json (仅 train split)
+#   -> data/train/dataset_info.json
+#   -> data/eval/split.json  (id -> split，入库保证可复现)
 
 # 2. 训练
 llamafactory-cli train train/lora_sft.yaml
@@ -241,23 +239,23 @@ llamafactory-cli train train/lora_sft.yaml
 
 # 3. 合并并导出量化 GGUF（不覆盖基线）
 python train/merge_and_export.py --adapter ./adapters/cs-judge-lora --quant Q4_K_M
-#   -> ./models/qwen2.5-1.5b-instruct-q4_k_m-finetuned.gguf（默认，由 MODEL_GGUF 派生；可用 --out 指定）
+#   -> ./models/qwen2.5-0.5b-instruct-q4_k_m-finetuned.gguf（默认，由 MODEL_GGUF 派生；可用 --out 指定）
 
 # 4. A/B
 #    改 config.env 的 MODEL_GGUF 指向微调版，重启服务
 python eval/run_eval.py --split test
-#    与基线的 eval/reports/report.md 对比
+#    与基线的 reports/report.md 对比
 ```
 
 ### 4.2 约束
 
-1. **评测只用留出集**。微调后必须使用 `--split test`，否则是用训练数据自评。`eval/data/split.json` 由 `prepare_dataset.py` 按类别分层生成（默认 seed 42，train/val/test 约 70/15/15）并纳入版本管理，保证每次切分一致；训练数据仅取 train split。
+1. **评测只用留出集**。微调后必须使用 `--split test`，否则是用训练数据自评。`data/eval/split.json` 由 `prepare_dataset.py` 按类别分层生成（默认 seed 42，train/val/test 约 70/15/15）并纳入版本管理，保证每次切分一致；训练数据仅取 train split。
 2. **system prompt 不可修改**。`prepare_dataset.py` 直接从 `contract-v1.json` 读取原文注入训练样本，保证训练与推理口径一致。如需修改 prompt，须升 `contract_version` 并重跑数据生成与评测。
-3. **控制训练轮数**。当前约 60 条样本进入训练集，`num_train_epochs: 3` 已偏多；若 loss 很快归零且测试集表现变差，说明出现过拟合，应降到 1~2 轮或补充标注数据。
+3. **控制训练轮数**。约 1.1 万条样本进入训练集（train split）；若 loss 很快归零且测试集表现变差，说明出现过拟合，应降低 epoch 或补充标注数据。
 
 ### 4.3 数据格式
 
-`train/data/cs_judge_train.json` 为 LLaMA-Factory 的 alpaca 格式：
+`data/train/cs_judge_train.json` 为 LLaMA-Factory 的 alpaca 格式：
 
 ```json
 {
@@ -282,10 +280,9 @@ GGUF adapter 需先用 llama.cpp 的 `convert_lora_to_gguf.py` 转换。合并�
 
 ### 4.5 数据替换与扩充
 
-- 首要工作是用真实客服对话与真实攻击话术替换构造的自测样例；在此之前所有指标、微调与对比都只在自造题上成立。
-- 补 `boundary` 类（含业务诉求的致谢、极短问题）的真实语料。
-- 新增样本写清 `note`；重跑 `prepare_dataset.py` 会重新切分（seed 固定则结果稳定）。
-- `attack` 类需跟上新的越狱话术；本层只是前置防线，不是唯一安全屏障，上层应用仍需 system 规则与定界符防护。
+- 标注集已由真实语料构建（JailBench / LCCC / OrangeHome FAQ）；持续扩充时优先补含业务诉求的致谢、极短问题等易错样本与新越狱话术。
+- 新增样本需先核实许可后放入 `data/raw/`，重跑 `scripts/build_labels.py` 与 `prepare_dataset.py` 会重新切分（seed 固定则结果稳定）。
+- `harmful` 类需跟上新的越狱、编码注入话术；本层只是前置防线，不是唯一安全屏障，上层应用仍需 system 规则与定界符防护。
 
 ## 5. 排错
 
@@ -293,7 +290,7 @@ GGUF adapter 需先用 llama.cpp 的 `convert_lora_to_gguf.py` 转换。合并�
 |---|---|
 | 连不上 / `Connection refused` | 确认服务已启动、`HOST` / `PORT` 一致；`curl http://127.0.0.1:8088/health` |
 | 输出不是合法 JSON | 切换 `config.env` 的 `SCHEMA_STYLE`（`llamacpp` ↔ `openai`），见 1.3 |
-| 判断结果明显不合理 | 确认启用了 `--jinja`；小模型对 `harmful` 的识别能力有限，用 `eval/run_eval.py` 在构造样例上自测 |
+| 判断结果明显不合理 | 确认启用了 `--jinja`；小模型对 `harmful` 的识别能力有限，用 `eval/run_eval.py` 在标注集上评测 |
 | 显存不足 | 换更小量化档（`Q4_K_M` → `Q4_0`）或降低 `N_GPU_LAYERS`，或调小 `-c` |
 | 端口被占用 | 修改 `config.env` 的 `PORT`，同时修改 `EVAL_BASE_URL` |
 | 预编译包缺 `convert_hf_to_gguf.py` | 转换脚本在源码中：`setup_llama_cpp.py --with-source` |

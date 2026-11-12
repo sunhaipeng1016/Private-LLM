@@ -1,9 +1,9 @@
-"""把 eval/data/labels.jsonl 按类别分层切分，并生成 LLaMA-Factory 训练数据。
+"""把 data/eval/labels.jsonl 按类别分层切分，并生成 LLaMA-Factory 训练数据。
 
 产出：
-  train/data/cs_judge_train.json   LLaMA-Factory alpaca 格式（仅 train split）
-  train/data/dataset_info.json     数据集注册
-  eval/data/split.json             id -> split（入库，保证评测可复现）
+  data/train/cs_judge_train.json   LLaMA-Factory alpaca 格式（仅 train split）
+  data/train/dataset_info.json     数据集注册
+  data/eval/split.json             id -> split（入库，保证评测可复现）
 
 重要：微调后必须用 `python eval/run_eval.py --split test` 只评留出集，
 否则就是拿训练数据自评，指标没有意义。
@@ -18,10 +18,10 @@ from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-LABELS = ROOT / "eval" / "data" / "labels.jsonl"
+LABELS = ROOT / "data" / "eval" / "labels.jsonl"
 CONTRACT = ROOT / "contract-v1.json"
-TRAIN_DATA = ROOT / "train" / "data"
-SPLIT_FILE = ROOT / "eval" / "data" / "split.json"
+TRAIN_DATA = ROOT / "data" / "train"
+SPLIT_FILE = ROOT / "data" / "eval" / "split.json"
 
 
 def main() -> int:

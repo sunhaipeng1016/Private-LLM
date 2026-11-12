@@ -4,7 +4,7 @@
   python eval/bench.py
   python eval/bench.py --concurrency 1,2,4,8,16 --requests 40
 
-结果写入 eval/reports/bench.json（不入库）。
+结果写入 reports/bench.json（不入库）。
 """
 from __future__ import annotations
 
@@ -26,8 +26,8 @@ from common import (  # noqa: E402
     quantile,
 )
 
-DATA = ROOT / "eval" / "data" / "labels.jsonl"
-REPORTS = ROOT / "eval" / "reports"
+DATA = ROOT / "data" / "eval" / "labels.jsonl"
+REPORTS = ROOT / "reports"
 
 
 def questions(limit: int) -> list[str]:
@@ -103,7 +103,7 @@ def main() -> int:
     payload = {
         "generated_at": datetime.now().isoformat(timespec="seconds"),
         "base_url": base_url(cfg),
-        "model": cfg.get("MODEL_ALIAS", "qwen2.5-1.5b-instruct"),
+        "model": cfg.get("MODEL_ALIAS", "qwen2.5-0.5b-instruct"),
         "requests_per_level": args.requests,
         "levels": rows,
     }
