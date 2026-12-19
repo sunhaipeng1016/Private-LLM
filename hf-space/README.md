@@ -10,8 +10,10 @@ pinned: false
 
 # Private-LLM CS Judge
 
-基于 Qwen2.5-0.5B-Instruct 微调的客服意图前置判断模型（GGUF Q4_K_M）。
+基于 Qwen2.5-0.5B-Instruct 微调的客服意图前置判断模型。
 
 - 输出：`need_knowledge`（是否需要检索知识库）+ `harmful`（是否攻击输入）
-- 模型在启动时从魔搭 ModelScope 下载（约 397MB），首次启动需等待
+- 需要将 Space 硬件设为 ZeroGPU；每次推理通过 `@spaces.GPU` 申请 GPU
+- 模型在启动时从魔搭 ModelScope 下载完整权重（约 1GB），首次启动需等待
+- GPU 推理使用 ZeroGPU 配额；Space 空闲时会休眠
 - 接口契约见主仓库 contract-v1.json（版本 1.1.1）
