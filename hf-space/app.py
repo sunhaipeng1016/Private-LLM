@@ -142,6 +142,6 @@ demo = gr.Interface(
 demo.queue(default_concurrency_limit=1)
 
 if __name__ == "__main__":
-    demo.launch(prevent_thread_lock=True)
+    demo.launch(prevent_thread_lock=True, ssr_mode=False)
     add_openai_routes(demo.app)
     demo.block_thread()
