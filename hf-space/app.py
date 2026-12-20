@@ -3,10 +3,13 @@ import time
 from pathlib import Path
 
 import gradio as gr
+import requests
 import spaces
 import torch
-import requests
+import uvicorn
 from transformers import AutoModelForCausalLM, AutoTokenizer
+
+from openai_compat import create_openai_api
 
 MODEL_REPO = "sunhaipeng/cs-judge-0.5b"
 MODEL_REVISION = "master"
@@ -138,6 +141,7 @@ demo = gr.Interface(
     ],
 )
 demo.queue(default_concurrency_limit=1)
+app = gr.mount_gradio_app(create_openai_api(), demo, path="/")
 
 if __name__ == "__main__":
-    demo.launch()
+    uvicorn.run(app, host="0.0.0.0", port=7860)
