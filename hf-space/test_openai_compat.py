@@ -42,6 +42,23 @@ class OpenAICompatTests(unittest.TestCase):
 
 
 class OpenAIEndpointTests(unittest.IsolatedAsyncioTestCase):
+    async def test_missing_model_uses_customer_service_alias(self):
+        async def predict(question):
+            return '{"need_knowledge": true, "harmful": false}'
+
+        api = create_openai_api(predict)
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=api),
+            base_url="http://test",
+        ) as client:
+            response = await client.post(
+                "/v1/chat/completions",
+                json={"messages": [{"role": "user", "content": "保修多久"}]},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["model"], "cs-judge")
+
     async def test_openai_routes_can_be_added_to_existing_fastapi_app(self):
         async def predict(question):
             return '{"need_knowledge": true, "harmful": false}'
@@ -82,12 +99,33 @@ class OpenAIEndpointTests(unittest.IsolatedAsyncioTestCase):
             response = await client.post(
                 "/v1/chat/completions",
                 json={
-                    "model": "qwen2.5-0.5b-instruct-finetuned",
+                    "model": "cs-judge",
                     "messages": [
-                        {"role": "system", "content": "custom prompt"},
+                        {
+                            "role": "system",
+                            "content": "你是客服对话的前置判断器。",
+                        },
                         {"role": "user", "content": "保修多久"},
                     ],
+                    "temperature": 0,
+                    "max_tokens": 32,
                     "stream": False,
+                    "response_format": {
+                        "type": "json_schema",
+                        "json_schema": {
+                            "name": "intent_decision",
+                            "strict": True,
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "need_knowledge": {"type": "boolean"},
+                                    "harmful": {"type": "boolean"},
+                                },
+                                "required": ["need_knowledge", "harmful"],
+                                "additionalProperties": False,
+                            },
+                        },
+                    },
                 },
             )
 
@@ -95,6 +133,7 @@ class OpenAIEndpointTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(observed_questions, ["保修多久"])
         completion = response.json()
         self.assertEqual(completion["object"], "chat.completion")
+        self.assertEqual(completion["model"], "cs-judge")
         self.assertEqual(
             completion["choices"][0]["message"]["content"],
             '{"need_knowledge": true, "harmful": false}',

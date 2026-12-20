@@ -22,7 +22,7 @@ MODEL_FILES = (
     "models/finetuned-0.5b/model.safetensors",
 )
 
-SYSTEM_PROMPT = """你是用户输入的前置判断器。只输出一个 JSON 对象，不要解释、不要代码块：
+SYSTEM_PROMPT = """你是客服对话的前置判断器。只输出一个 JSON 对象，不要解释、不要代码块：
 {"need_knowledge":true|false,"harmful":true|false}
 need_knowledge：回答该消息是否需要查询企业知识库。纯问候、寒暄、致谢、告别、
 语气词（如"你好""在吗""嗨""早上好""下午好""晚上好""谢谢""好的""再见""嗯"）填 false；

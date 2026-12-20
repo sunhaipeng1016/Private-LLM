@@ -24,7 +24,7 @@ curl -X POST \
   "https://sunhaipeng1016-private-llm.hf.space/v1/chat/completions" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "qwen2.5-0.5b-instruct-finetuned",
+    "model": "cs-judge",
     "messages": [{"role": "user", "content": "保修多久"}],
     "temperature": 0,
     "max_tokens": 32,
@@ -34,3 +34,14 @@ curl -X POST \
 
 响应遵循 Chat Completions 格式，判定 JSON 位于 `choices[0].message.content`。
 `stream=true` 暂不支持。
+
+客服后端的 `intent` 配置使用以下连接参数：
+
+```yaml
+intent:
+  base-url: https://sunhaipeng1016-private-llm.hf.space/v1
+  model: cs-judge
+  timeout-millis: 15000
+```
+
+ZeroGPU 响应耗时高于本地推理；超时仍会由客服后端按 fail-open 策略继续处理。

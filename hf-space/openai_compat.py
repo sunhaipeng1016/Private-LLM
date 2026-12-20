@@ -8,7 +8,7 @@ import httpx
 from fastapi import FastAPI, HTTPException
 
 
-MODEL_ALIAS = "qwen2.5-0.5b-instruct-finetuned"
+MODEL_ALIAS = "cs-judge"
 
 
 def extract_question(messages: Any) -> str:
