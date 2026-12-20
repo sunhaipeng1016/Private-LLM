@@ -153,3 +153,10 @@ def create_openai_api(
         )
 
     return app
+
+
+def add_openai_routes(
+    app: FastAPI,
+    predict: Callable[[str], Awaitable[str]] | None = None,
+) -> None:
+    app.include_router(create_openai_api(predict).router)

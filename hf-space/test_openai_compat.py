@@ -1,8 +1,14 @@
 import unittest
 
 import httpx
+from fastapi import FastAPI
 
-from openai_compat import build_completion, create_openai_api, extract_question
+from openai_compat import (
+    add_openai_routes,
+    build_completion,
+    create_openai_api,
+    extract_question,
+)
 
 
 class OpenAICompatTests(unittest.TestCase):
@@ -36,6 +42,31 @@ class OpenAICompatTests(unittest.TestCase):
 
 
 class OpenAIEndpointTests(unittest.IsolatedAsyncioTestCase):
+    async def test_openai_routes_can_be_added_to_existing_fastapi_app(self):
+        async def predict(question):
+            return '{"need_knowledge": true, "harmful": false}'
+
+        gradio_app = FastAPI()
+        add_openai_routes(gradio_app, predict)
+
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=gradio_app),
+            base_url="http://test",
+        ) as client:
+            response = await client.post(
+                "/v1/chat/completions",
+                json={
+                    "messages": [{"role": "user", "content": "保修多久"}],
+                    "stream": False,
+                },
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json()["choices"][0]["message"]["content"],
+            '{"need_knowledge": true, "harmful": false}',
+        )
+
     async def test_one_openai_request_waits_for_prediction_and_returns_completion(self):
         observed_questions = []
 
